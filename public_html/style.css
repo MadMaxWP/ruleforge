@@ -23,6 +23,7 @@ footer p { margin: 0 0 3px; }
 /* menu, logo and name, then the language and the dark mode button */
 .navbar > .container { position: relative; }
 .navbar-brand svg { display: inline-block; vertical-align: -4px; }
+.navbar-brand .name { vertical-align: -5px; }
 .navbar-tools { position: absolute; top: 8px; inset-inline-end: 15px; display: flex; align-items: center; }
 .navbar .navbar-tools .btn, .navbar .navbar-tools .btn:hover, .navbar .navbar-tools .btn:focus { padding: 6px; color: inherit; text-decoration: none; }
 .theme-button svg { display: block; }
@@ -81,6 +82,7 @@ mark { padding: 0 1px; }
 .problem > div { flex: 1 1 250px; }
 .problem p { margin: 5px 0 0; }
 .problems li { margin-top: 5px; }
+.versions { max-height: 400px; overflow-y: auto; }
 .scan .fine { display: none; }
 .scan.show-all .fine { display: block; }
 

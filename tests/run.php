@@ -315,6 +315,8 @@ same([null, null, null], [Tester::pasted('{x', Wiki::find('hiwiki')), Tester::pa
 $edits = array_map(static fn ($n) => ['id' => $n, 'vars' => Tester::own(['summary' => $n % 2 ? 'spam' : 'scam'])], range(1, 4));
 $many = Tester::many('x := "spam"; summary contains x & action == "edit"', $edits, 'summary contains "scam"');
 same([[1, 3], [2, 4], [true, true]], [array_column($many['matched'], 'id'), array_column($many['lost'], 'id'), array_column($many['matched'], 'new')], 'new and lost matches');
+same(['summary contains x', null], [$many['lost'][0]['stopped'], $many['matched'][0]['stopped']], 'the check that stopped it');
+same(['3', '""', true], [Tester::one('x := "abc"; x == "abc"', Tester::own([]), 'length(x)')['also'], Tester::one('true', Tester::own([]), 'summary')['also'] ?: '""', Tester::one('true', Tester::own([]), 'foo(')['also'] !== null], 'something to work out besides');
 same([[2, 4], [4, 4]], array_map(static fn ($rate) => [$rate['true'], $rate['known']], $many['rates']), 'how often checks are true');
 
 // every text that is asked for exists

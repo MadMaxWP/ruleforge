@@ -66,6 +66,9 @@ $edits = static function (array $rows) use ($found): void {
 <?php endif ?>
             <br><small class="text-muted"><bdi><?= e($edit['user']) ?></bdi> &middot; <bdi><?= e(mb_strimwidth($edit['summary'], 0, 140, '…')) ?></bdi></small>
 <?php $found($edit['found']) ?>
+<?php if ($edit['stopped'] !== null) : ?>
+            <br><small><span class="text-muted"><?= I18n::h('test-stopped') ?></span> <code dir="ltr"><?= e(mb_strimwidth($edit['stopped'], 0, 200, '…')) ?></code></small>
+<?php endif ?>
         </li>
 <?php }
     echo '</ul>';
@@ -169,15 +172,20 @@ $edits = static function (array $rows) use ($found): void {
 <?php endforeach ?>
             </select>
         </div>
-<?php foreach (['byuser', 'bypage'] as $field) : ?>
+<?php foreach (['byuser', 'bypage', 'tag', 'until'] as $field) : ?>
         <div class="form-group col-xs-6 col-sm-3 for-recent">
             <label for="<?= $field ?>"><?= I18n::h("test-$field") ?></label>
-            <input type="text" class="form-control" id="<?= $field ?>" name="<?= $field ?>" value="<?= e($$field) ?>" autocapitalize="off">
+            <input type="<?= $field === 'until' ? 'date' : 'text' ?>" class="form-control" id="<?= $field ?>" name="<?= $field ?>" value="<?= e($$field) ?>" autocapitalize="off">
         </div>
 <?php endforeach ?>
         <div class="checkbox col-sm-12 for-recent">
             <label><input type="checkbox" name="anon" value="1"<?= $anon ? ' checked' : '' ?>> <?= I18n::h('test-anon') ?></label>
         </div>
+    </div>
+
+    <div class="form-group for-own for-edit for-log">
+        <label for="also"><?= I18n::h('test-also') ?></label>
+        <input type="text" class="form-control rules" id="also" name="also" value="<?= e($also) ?>" placeholder="length(added_lines)" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false">
     </div>
 
     <p class="buttons">
@@ -198,6 +206,9 @@ $edits = static function (array $rows) use ($found): void {
     <p><?= $edit['url'] === '' ? e($edit['title']) : '<a href="' . e($edit['url']) . '">' . e($edit['title']) . '</a>' ?><?= $edit['user'] === '' ? '' : ' &middot; <bdi>' . e($edit['user']) . '</bdi>' ?><?= $edit['time'] === '' ? '' : ' &middot; ' . e(substr($edit['time'], 0, 10)) ?></p>
 <?php endif ?>
 <?php $one['error'] ? alert('danger', I18n::html($one['error'])) : alert($one['matched'] ? 'success' : 'info', '<strong>' . I18n::h($one['matched'] ? 'test-matches' : 'test-no-match') . '</strong>') ?>
+<?php if ($one['also'] !== null) : ?>
+    <p><code dir="ltr"><?= e($also) ?></code> = <bdi class="marked"><?= e($one['also'] === '' ? '""' : $one['also']) ?></bdi></p>
+<?php endif ?>
     <div class="panel panel-default">
         <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('test-details') ?></h2></div>
         <div class="panel-body details">
@@ -214,6 +225,12 @@ $edits = static function (array $rows) use ($found): void {
 <?php endif ?>
         </div>
     </div>
+<?php if ($one['diff'] && $on !== 'own') : ?>
+    <details>
+        <summary><?= I18n::h('test-diff') ?></summary>
+<?php difference(array_slice($one['diff'], 0, 3000), true) ?>
+    </details>
+<?php endif ?>
     <details>
         <summary><?= I18n::h('test-vars') ?></summary>
         <div class="table-responsive">
@@ -242,8 +259,14 @@ $edits = static function (array $rows) use ($found): void {
 <?php if ($many['lost']) : ?>
     <h2><?= I18n::h('test-lost', count($many['lost'])) ?></h2>
 <?php $edits($many['lost']) ?>
-<?php elseif ($many['compared'] && $many['tested']) : ?>
+<?php elseif ($many['compared'] && $matched) : ?>
     <p><?= I18n::h('test-lost-none') ?></p>
+<?php endif ?>
+<?php if ($many['missed']) : ?>
+    <details>
+        <summary><?= I18n::h('test-missed', count($many['missed'])) ?></summary>
+<?php $edits($many['missed']) ?>
+    </details>
 <?php endif ?>
 <?php if ($many['rates']) : ?>
     <div class="panel panel-default">
@@ -255,7 +278,7 @@ $edits = static function (array $rows) use ($found): void {
 <?php if ($many['missing']) : ?>
             <p class="text-muted"><?= I18n::h('test-missing', implode(', ', $many['missing'])) ?></p>
 <?php endif ?>
-<?php if (!isset($many['matched'][0]['log']) && !isset($many['lost'][0]['log'])) : ?>
+<?php if (!isset([...$matched, ...$many['lost']][0]['log'])) : ?>
             <p class="text-muted"><?= I18n::h('test-note') ?></p>
 <?php endif ?>
         </div>

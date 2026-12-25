@@ -56,7 +56,7 @@ function source(?array $source, ?string $last = null): void
     $text = trim(I18n::t('check-loaded', $source['id'], $source['host'], $filter['description'] ?? ''), ': ');
     echo '<p id="source"><a href="' . e($source['url']) . '">' . I18n::html($text) . '</a>'
         . ($more ? ' <span class="text-muted">&middot; ' . implode(' &middot; ', $more) . '</span>' : '')
-        . ' &middot; <a href="' . e(str_replace('AbuseFilter/', 'AbuseFilter/history/', $source['url'])) . '">' . I18n::h('source-history') . '</a>'
+        . ' &middot; <a href="compare.php?history=' . e("$source[host]/$source[id]") . '">' . I18n::h('source-history') . '</a>'
         . ' &middot; <a href="?">' . I18n::h('source-clear') . "</a></p>\n";
 }
 

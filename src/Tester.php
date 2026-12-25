@@ -124,8 +124,11 @@ class Tester
         return $wiki->entry(['details' => $vars] + array_filter(['id' => $text('id'), 'title' => $text('title'), 'user' => $text('user'), 'timestamp' => $text('timestamp')], static fn ($value) => $value !== null));
     }
 
-    /** one edit in detail */
-    public static function one(string $code, array $vars): array
+    /**
+     * one edit in detail
+     * @param string $also something to work out besides, like length(added_lines)
+     */
+    public static function one(string $code, array $vars, string $also = ''): array
     {
         $filter = new Filter($code);
         $evaluator = new Evaluator($vars, 4.0);
@@ -138,6 +141,16 @@ class Tester
         }
         $conditions = $evaluator->conditions;
         $missing = array_keys($evaluator->missing);
+        $extra = null;
+        if (trim($also) !== '') {
+            try {
+                $root = (new Filter($also))->root;
+                $extra = $root ? self::short((clone $evaluator)->run($root)->native(), 2000) : null;
+            } catch (SyntaxError $problem) {
+                $extra = I18n::t($problem->key, ...array_map(strval(...), $problem->params));
+            }
+        }
+        [$old, $new] = [$vars['old_wikitext'] ?? null, $vars['new_wikitext'] ?? null];
         return [
             'matched' => $matched,
             'error' => $error,
@@ -145,6 +158,8 @@ class Tester
             'missing' => $missing,
             'parts' => $filter->condition() ? self::parts($filter, $filter->condition(), $evaluator, clone $evaluator) : [],
             'vars' => self::shown($vars),
+            'also' => $extra,
+            'diff' => is_string($old) && is_string($new) && $old !== $new ? Diff::lines($old, $new) : [],
         ];
     }
 
@@ -235,7 +250,7 @@ class Tester
         } catch (SyntaxError) {
         }
         $start = microtime(true);
-        $result = ['tested' => 0, 'matched' => [], 'lost' => [], 'errors' => 0, 'error' => null, 'conditions' => 0, 'missing' => [], 'rates' => [], 'compared' => $caught || $old?->root];
+        $result = ['tested' => 0, 'matched' => [], 'lost' => [], 'missed' => [], 'errors' => 0, 'error' => null, 'conditions' => 0, 'missing' => [], 'rates' => [], 'compared' => $caught || $old?->root];
         foreach ($edits as $edit) {
             if (microtime(true) > $start + 15) {
                 break;
@@ -258,15 +273,18 @@ class Tester
                 } catch (SyntaxError) {
                 }
             }
-            $row = array_diff_key($edit, ['vars' => 0]) + ['editcount' => $edit['vars']['user_editcount'] ?? null, 'new' => $matched && $did === false, 'found' => []];
-            if ($matched) {
-                $result['matched'][] = ['found' => Found::in($filter->root, $evaluator->seen, 2)] + $row;
-            } elseif ($did) {
-                $result['lost'][] = $row;
-            }
+            $row = array_diff_key($edit, ['vars' => 0]) + ['editcount' => $edit['vars']['user_editcount'] ?? null, 'new' => $matched && $did === false, 'found' => [], 'stopped' => null];
             // looking at every check takes longer than stopping early
             if ($filter->condition() && microtime(true) < $start + 7) {
-                self::add($result['rates'], self::parts($filter, $filter->condition(), $evaluator, clone $evaluator, 0, true));
+                $parts = self::parts($filter, $filter->condition(), $evaluator, clone $evaluator, 0, true);
+                self::add($result['rates'], $parts);
+                $no = array_values(array_filter($parts, static fn ($part) => $part['needed'] && $part['result'] === false));
+                $row['stopped'] = !$matched && count($no) === 1 ? $no[0]['code'] : null;
+            }
+            if ($matched) {
+                $result['matched'][] = ['found' => Found::in($filter->root, $evaluator->seen, 2)] + $row;
+            } else {
+                $result[$did ? 'lost' : 'missed'][] = $row;
             }
         }
         $result['conditions'] = round($result['conditions'] / max(1, $result['tested']), 1);

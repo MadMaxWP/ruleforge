@@ -16,7 +16,8 @@ $data = [
     'on' => $on, 'wiki' => $wiki, 'id' => field('id'), 'message' => null, 'one' => null, 'many' => null, 'edit' => null,
     'own' => array_combine(array_keys(Tester::OWN), array_map(field(...), array_keys(Tester::OWN), Tester::OWN)),
     'revision' => field('revision'), 'limit' => max(10, min(100, (int)field('limit', '50'))), 'anon' => field('anon') !== '',
-    'log' => field('log'), 'byuser' => trim(field('byuser')), 'bypage' => trim(field('bypage')), 'copy' => null,
+    'log' => field('log'), 'byuser' => trim(field('byuser')), 'bypage' => trim(field('bypage')), 'tag' => trim(field('tag')), 'copy' => null,
+    'until' => preg_match('/^\d{4}-\d\d-\d\d$/', field('until')) ? field('until') : '', 'also' => mb_substr(field('also'), 0, 2000),
 ];
 
 try {
@@ -37,7 +38,7 @@ try {
             throw new SyntaxError($problem['key'], $problem['start'], $problem['params']);
         }
         if ($on === 'own') {
-            $data['one'] = Tester::one($code, Tester::own($data['own']));
+            $data['one'] = Tester::one($code, Tester::own($data['own']), $data['also']);
         } elseif ($on === 'edit') {
             $revision = $data['revision'];
             $from = Wiki::find(preg_match('~^(?:https?:)?//~', $revision) ? $revision : ($wiki ?: 'en.wikipedia.org'));
@@ -48,7 +49,7 @@ try {
             }
             $data['edit'] = $from->edit($number);
             $data['wiki'] = $from->host;
-            $data['one'] = Tester::one($code, $data['edit']['vars']);
+            $data['one'] = Tester::one($code, $data['edit']['vars'], $data['also']);
         } elseif ($on === 'log') {
             $log = trim($data['log']);
             $from = Wiki::find(preg_match('~^(?:https?:)?//~', $log) ? $log : ($wiki ?: 'en.wikipedia.org'));
@@ -61,7 +62,7 @@ try {
                 $data['edit'] = $from->log($number);
                 $data['copy'] = null;
             }
-            $data['one'] = Tester::one($code, $data['edit']['vars']);
+            $data['one'] = Tester::one($code, $data['edit']['vars'], $data['also']);
         } else {
             $known = $source === '' ? null : Load::source($source, $code);
             $before = $known && $known['changed'] ? $known['filter']['pattern'] : null;
@@ -73,7 +74,7 @@ try {
                 $edits = $from->hits($known['id'], $data['limit']);
             } else {
                 $from = Wiki::find($wiki ?: 'en.wikipedia.org');
-                $edits = $from->recent($data['limit'], $data['anon'], $data['byuser'], $data['bypage']);
+                $edits = $from->recent($data['limit'], $data['anon'], $data['byuser'], $data['bypage'], $data['tag'], $data['until']);
             }
             $data['wiki'] = $from->host;
             $data['many'] = Tester::many($code, $edits, $before, $on === 'hits');

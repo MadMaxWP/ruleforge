@@ -146,7 +146,12 @@ class Wiki
         if ($found !== false) {
             return $found;
         }
-        preg_match_all('~_col_af_id"><a[^>]*>(\d+)</a>.*?_col_af_enabled">([^<]*)<~s', $meta->page('Special:AbuseFilter'), $m, PREG_SET_ORDER);
+        try {
+            $html = $meta->page('Special:AbuseFilter');
+        } catch (WikiError) {
+            $html = '';
+        }
+        preg_match_all('~_col_af_id"><a[^>]*>(\d+)</a>.*?_col_af_enabled">([^<]*)<~s', $html, $m, PREG_SET_ORDER);
         $found = [];
         foreach ($m as [, $id, $status]) {
             if (str_contains($status, 'Global')) {
@@ -266,16 +271,17 @@ class Wiki
     }
 
     /** the latest edits, of everybody, one user or one page. newest first. @return array[] */
-    public function recent(int $limit, bool $newcomers = false, string $user = '', string $page = ''): array
+    public function recent(int $limit, bool $newcomers = false, string $user = '', string $page = '', string $tag = '', string $until = ''): array
     {
+        $start = $until === '' ? null : gmdate('Y-m-d\TH:i:s\Z', strtotime("$until 23:59:59 UTC") ?: time());
         if ($page !== '') {
-            $reply = $this->get(['action' => 'query', 'prop' => 'revisions', 'titles' => $page, 'rvprop' => 'ids', 'rvlimit' => $limit] + ($user === '' ? [] : ['rvuser' => $user]), 120);
+            $reply = $this->get(['action' => 'query', 'prop' => 'revisions', 'titles' => $page, 'rvprop' => 'ids', 'rvlimit' => $limit] + array_filter(['rvuser' => $user, 'rvtag' => $tag, 'rvstart' => $start]), 120);
             $ids = array_column($reply['query']['pages'][0]['revisions'] ?? [], 'revid');
         } elseif ($user !== '') {
-            $reply = $this->get(['action' => 'query', 'list' => 'usercontribs', 'ucuser' => $user, 'ucprop' => 'ids', 'uclimit' => $limit], 120);
+            $reply = $this->get(['action' => 'query', 'list' => 'usercontribs', 'ucuser' => $user, 'ucprop' => 'ids', 'uclimit' => $limit] + array_filter(['uctag' => $tag, 'ucstart' => $start]), 120);
             $ids = array_column($reply['query']['usercontribs'] ?? [], 'revid');
         } else {
-            $params = ['action' => 'query', 'list' => 'recentchanges', 'rctype' => 'edit|new', 'rcprop' => 'ids', 'rcshow' => '!bot' . ($newcomers ? '|anon' : ''), 'rclimit' => $limit];
+            $params = ['action' => 'query', 'list' => 'recentchanges', 'rctype' => 'edit|new', 'rcprop' => 'ids', 'rcshow' => '!bot' . ($newcomers ? '|anon' : ''), 'rclimit' => $limit] + array_filter(['rctag' => $tag, 'rcstart' => $start]);
             $ids = array_column($this->get($params, 120)['query']['recentchanges'] ?? [], 'revid');
         }
         return $this->saved($ids);
@@ -345,17 +351,40 @@ class Wiki
         return preg_match('~<textarea[^>]*\bname="wpFilterRules"[^>]*>(.*?)</textarea>~s', $html, $m) ? html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : null;
     }
 
+    /** the saved versions of a filter, newest first. @return array{id: int, time: string, user: string}[] */
+    public function versions(int $filter): array
+    {
+        preg_match_all('~<tr[^>]*mw-abusefilter-history-id-(\d+).*?_afh_timestamp">\s*(?:<a[^>]*>)?([^<]*)<.*?_afh_user_text">(.*?)</td>~s', $this->page("Special:AbuseFilter/history/$filter"), $m, PREG_SET_ORDER);
+        return array_map(static fn ($row) => [
+            'id' => (int)$row[1],
+            'time' => html_entity_decode($row[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+            'user' => preg_match('~<bdi>(.*?)</bdi>~s', $row[3], $user) ? html_entity_decode(strip_tags($user[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8') : '',
+        ], $m);
+    }
+
     /** a special page, for the few things the api doesn't have */
     private function page(string $title): string
     {
         if (self::$fake) {
             return (self::$fake)($this->host, ['page' => $title])['html'] ?? '';
         }
+        $key = "ruleforge:page:$this->host:$title";
+        $kept = function_exists('apcu_fetch') ? apcu_fetch($key) : false;
+        if ($kept !== false) {
+            return $kept;
+        }
         $curl = curl_init("https://$this->host/w/index.php?" . http_build_query(['title' => $title, 'limit' => 500, 'uselang' => 'en']));
         curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_USERAGENT => self::AGENT, CURLOPT_ENCODING => '', CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
             // the name of the page is different on every wiki
             CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS]);
-        return (string)curl_exec($curl);
+        $html = (string)curl_exec($curl);
+        if (curl_getinfo($curl, CURLINFO_RESPONSE_CODE) !== 200) {
+            throw new WikiError(I18n::t('wiki-busy', $this->host));
+        }
+        if (function_exists('apcu_store') && strlen($html) < 1_000_000) {
+            apcu_store($key, $html, 300);
+        }
+        return $html;
     }
 
     /** @param int[] $ids @return array[] */

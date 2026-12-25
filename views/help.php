@@ -96,12 +96,13 @@ page_namespace == 0 &amp;
         <tr><td>A text you made up</td><td>My own text. "More details" has the user, page and action.</td></tr>
         <tr><td>An edit that was saved</td><td>One edit</td></tr>
         <tr><td>An edit that was stopped, a move or a new account</td><td>Abuse log entry. Some wikis show the details only to users with more rights. Then paste the entry as JSON.</td></tr>
-        <tr><td>A vandal or a page to watch</td><td>Latest edits, with only that user or page</td></tr>
+        <tr><td>A vandal or a page to watch</td><td>Latest edits, with only that user, page or tag</td></tr>
         <tr><td>A filter you changed</td><td>What it matched before. It lists what is no longer matched. On wikis with a closed log only saved edits are there.</td></tr>
     </tbody>
 </table>
 </div>
-<p>To load an older version of a filter, paste its link from the history, like <code>https://en.wikipedia.org/wiki/Special:AbuseFilter/history/1/item/2</code>, as the filter number.</p>
+<p>"Also work out" shows the value of anything you type, like <code>length(added_lines)</code> or a part of the rules.</p>
+<p>"History" next to a loaded filter lists its older versions and what changed in each.</p>
 
 <h2 id="save">Putting a filter on a wiki</h2>
 <ol>

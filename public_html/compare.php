@@ -5,6 +5,7 @@ require __DIR__ . '/../bootstrap.php';
 use Ruleforge\{Diff, Filter, Formatter, I18n, Load, Move, SyntaxError, Wiki, WikiError};
 
 $sides = [];
+$history = null;
 $messages = [];
 // "compare with the wiki" sends the rules and where they came from
 if (field('source') !== '' && field('rules') !== '' && ($source = Load::source(field('source'), field('rules')))) {
@@ -15,7 +16,8 @@ foreach (['a', 'b'] as $side) {
     if ($sides[$side]['id'] !== '' && $sides[$side]['rules'] === '') {
         try {
             [$from, $loaded] = Load::filter($sides[$side]['wiki'], $sides[$side]['id']);
-            $sides[$side] = ['wiki' => $from->host, 'id' => (string)$loaded['id'], 'rules' => $loaded['pattern']];
+            // the link to an old version stays, so it isn't mixed up with the filter of today
+            $sides[$side] = ['wiki' => $from->host, 'id' => str_contains($sides[$side]['id'], '/item/') ? $sides[$side]['id'] : (string)$loaded['id'], 'rules' => $loaded['pattern']];
         } catch (WikiError $error) {
             $messages[] = ['danger', I18n::html($error->getMessage())];
         }
@@ -35,6 +37,18 @@ if ($a !== '' && $b !== '') {
     $lines = $a === $b ? null : Diff::lines($a, $b);
 }
 
+if (preg_match('~^([a-z0-9.-]+)/(\d{1,9})$~', field('history'), $m)) {
+    try {
+        $of = Wiki::find($m[1]);
+        $history = ['wiki' => $of, 'id' => (int)$m[2], 'rows' => $of->versions((int)$m[2])];
+        if (!$history['rows']) {
+            $messages[] = ['info', I18n::h('compare-no-history', $m[2])];
+        }
+    } catch (WikiError $error) {
+        $messages[] = ['danger', I18n::html($error->getMessage())];
+    }
+}
+
 $to = field('to');
 $target = null;
 if ($to !== '' && $a !== '') {
@@ -48,4 +62,4 @@ if ($to !== '' && $a !== '') {
     }
 }
 
-page('compare', I18n::t('nav-compare'), compact('sides', 'messages', 'lines', 'same', 'tidy', 'to', 'target', 'notes'));
+page('compare', I18n::t('nav-compare'), compact('history', 'sides', 'messages', 'lines', 'same', 'tidy', 'to', 'target', 'notes'));

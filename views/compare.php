@@ -6,6 +6,28 @@ require_once __DIR__ . '/parts.php';
 ?>
 <h1><?= I18n::h('nav-compare') ?></h1>
 <hr>
+<?php if ($history) : ?>
+<?php $url = $history['wiki']->url("Special:AbuseFilter/history/$history[id]"); $link = static fn ($a, $b) => 'compare.php?' . http_build_query(['ida' => $a, 'idb' => $b] + (ctype_digit((string)$b) ? ['wikib' => $history['wiki']->host] : [])); ?>
+<?php foreach ($messages as $message) : alert(...$message); endforeach; $messages = [] ?>
+<?php if ($history['rows']) : ?>
+<div class="panel panel-default">
+    <div class="panel-heading"><h2 class="panel-title"><a href="<?= e($url) ?>"><?= I18n::h('compare-history', $history['id'], $history['wiki']->host) ?></a></h2></div>
+    <ul class="list-group versions">
+<?php foreach ($history['rows'] as $i => $row) : ?>
+        <li class="list-group-item">
+            <a href="check.php?id=<?= e(rawurlencode("$url/item/$row[id]")) ?>"><?= e($row['time']) ?></a> &middot; <bdi><?= e($row['user']) ?></bdi>
+<?php if ($before = $history['rows'][$i + 1] ?? null) : ?>
+            &middot; <a href="<?= e($link("$url/item/$before[id]", "$url/item/$row[id]")) ?>"><?= I18n::h('compare-change') ?></a>
+<?php endif ?>
+<?php if ($i > 0) : ?>
+            &middot; <a href="<?= e($link("$url/item/$row[id]", $history['id'])) ?>"><?= I18n::h('compare-now') ?></a>
+<?php endif ?>
+        </li>
+<?php endforeach ?>
+    </ul>
+</div>
+<?php endif ?>
+<?php endif ?>
 <form action="compare.php" method="post" class="busy">
     <div class="row">
 <?php foreach (['a' => 'compare-first', 'b' => 'compare-second'] as $side => $title) : ?>
