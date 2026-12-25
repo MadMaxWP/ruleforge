@@ -222,7 +222,12 @@ class Optimizer
             ['user_editcount'], ['user_age'] => 0.2,
             ['page_id'], ['page_age'] => 0.1,
             ['user_name'], ['page_title'], ['page_prefixedtitle'] => 0.02,
-            default => in_array($node->type, ['keyword', 'call'], true) ? 0.05 : 0.3,
+            default => match (true) {
+                in_array($node->type, ['keyword', 'call'], true) => 0.05,
+                // two different variables are almost never the same
+                $node->type === 'compare' && count($names) > 1 && in_array($node->op, ['=', '==', '===', '!=', '!=='], true) => 0.05,
+                default => 0.3,
+            },
         };
         return $not ? 1 - $chance : $chance;
     }

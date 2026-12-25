@@ -183,6 +183,11 @@ same(
     Optimizer::run('/* heavy */ added_links contains "a" & /* cheap */ action == "edit"')['code'],
     'comments'
 );
+same(
+    'page_namespace == 3 & !("autoconfirmed" in user_rights) & user_name != page_title',
+    Optimizer::run('!("autoconfirmed" in user_rights) & page_namespace == 3 & user_name != page_title')['code'],
+    'almost always true goes last'
+);
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
 same('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"', Optimizer::run('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"')['code'], 'guards stay in front');
 
