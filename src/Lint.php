@@ -9,6 +9,18 @@ namespace Ruleforge;
 class Lint
 {
     private const LEVELS = ['error' => 0, 'warning' => 1, 'hint' => 2];
+    /** names from other languages */
+    private const FUNCTIONS = [
+        'lower' => 'lcase', 'lowercase' => 'lcase', 'tolower' => 'lcase', 'strtolower' => 'lcase', 'upper' => 'ucase', 'uppercase' => 'ucase',
+        'len' => 'length', 'size' => 'length', 'replace' => 'str_replace', 'substring' => 'substr', 'indexof' => 'strpos', 'any' => 'contains_any', 'all' => 'contains_all',
+        'includes' => 'contains_any', 'trim' => 'rmwhitespace', 'normalize' => 'norm',
+    ];
+    private const VARIABLES = [
+        'username' => 'user_name', 'user' => 'user_name', 'editcount' => 'user_editcount', 'edit_count' => 'user_editcount', 'user_edits' => 'user_editcount', 'groups' => 'user_groups',
+        'title' => 'page_title', 'page' => 'page_title', 'namespace' => 'page_namespace', 'ns' => 'page_namespace', 'comment' => 'summary', 'edit_summary' => 'summary', 'editsummary' => 'summary',
+        'text' => 'new_wikitext', 'content' => 'new_wikitext', 'wikitext' => 'new_wikitext', 'newtext' => 'new_wikitext', 'oldtext' => 'old_wikitext', 'added_text' => 'added_lines', 'removed_text' => 'removed_lines',
+        'added' => 'added_lines', 'removed' => 'removed_lines', 'links' => 'added_links', 'ip' => 'user_unnamed_ip', 'user_ip' => 'user_unnamed_ip', 'delta' => 'edit_delta', 'size' => 'new_size', 'account_age' => 'user_age',
+    ];
     private const NORMALIZED = ['ccnorm', 'norm', 'lcase', 'ucase'];
 
     private Filter $filter;
@@ -30,7 +42,8 @@ class Lint
         } catch (SyntaxError $error) {
             $edit = Repair::edit($code, $error);
             $end = $error->token ? $error->token->end : $error->pos + 1;
-            $lint->add('error', $lint->syntaxKey($error), $error->params, $error->pos, $end, $edit ? [$edit] : null);
+            [$key, $params] = $edit[4] ?? [$lint->syntaxKey($error), $error->params];
+            $lint->add('error', $key, $params, $error->pos, $end, $edit ? [array_slice($edit, 0, 3)] : null, $edit[3] ?? true);
             return $lint->sorted();
         }
         if (!$lint->filter->root) {
@@ -51,8 +64,19 @@ class Lint
             $lint->calls($node);
             $lint->regex($node);
         }
+        foreach (Traps::find($lint->filter) as [$level, $key, $params, $node, $edits, $safe]) {
+            $lint->add($level, $key, $params, $node->start, $node->end, $edits, $safe);
+        }
         $lint->repeated();
         $lint->zeros();
+        // a tip about a pattern that is wrong anyway only confuses
+        foreach ($lint->problems as $key => $problem) {
+            foreach ($problem['key'] === 'hint-regex-plain' ? $lint->problems : [] as $other) {
+                if (preg_match('/^warning-regex/', $other['key']) && $other['start'] >= $problem['start'] && $other['end'] <= $problem['end']) {
+                    unset($lint->problems[$key]);
+                }
+            }
+        }
         $lint->heavyFirst();
         return $lint->sorted();
     }
@@ -109,6 +133,7 @@ class Lint
         $this->problems["$key:$start"] ??= [
             'level' => $level,
             'key' => $key,
+            'params' => $params,
             'text' => I18n::t($key, ...array_map(strval(...), $params)),
             'line' => $line,
             'column' => mb_strlen($newline === false ? $before : substr($before, $newline + 1)) + 1,
@@ -137,12 +162,17 @@ class Lint
         if ($error->key !== 'error-unexpected') {
             return $error->key;
         }
+        if ($error->token->type === 'id' && strtolower(rtrim(substr($this->code, max(0, $error->pos - 4), 4))) === 'not') {
+            return 'error-not-sign';
+        }
         $two = substr($this->code, max(0, $error->pos - 1), 2);
         if ($two === '&&' || $two === '||') {
             return 'error-double';
         }
         return match ($error->token->type) {
-            'id', 'string', 'int', 'float' => 'error-missing-operator',
+            'id' => in_array(strtolower($error->token->value), ['and', 'or', 'xor'], true) ? 'error-word-sign' : 'error-missing-operator',
+            'string', 'int', 'float' => 'error-missing-operator',
+            'keyword' => $error->token->value === 'if' ? 'error-if-brackets' : (isset(Evaluator::KEYWORDS[$error->token->value]) ? 'error-keyword-between' : $error->key),
             'op' => in_array($error->token->value, ['<', '>', '<=', '>=', '==', '===', '!=', '!=='], true) ? 'error-compare-chain' : $error->key,
             default => $error->key,
         };
@@ -166,7 +196,7 @@ class Lint
             $name = $node->op;
             $place = [$node->start, $node->token->end];
             if (!isset(Evaluator::ARGS[$name])) {
-                $close = Catalog::closest(strtolower($name), array_keys(Evaluator::ARGS));
+                $close = self::FUNCTIONS[strtolower($name)] ?? Catalog::closest(strtolower($name), array_keys(Evaluator::ARGS));
                 $this->add('error', $close ? 'error-unknown-function-close' : 'error-unknown-function', [$name, $close ?? ''], ...$place, edits: $close ? [[...$place, $close]] : null);
             } else {
                 [$least, $most] = Evaluator::ARGS[$name];
@@ -195,7 +225,19 @@ class Lint
                 $this->add('hint', 'hint-unknown-variable', [$node->token->value], $node->innerStart, $node->innerEnd);
                 $known[$name] = true;
             } elseif (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name)) {
-                $close = Catalog::closest($name, [...array_keys(Catalog::variables()), ...array_keys($known), 'true', 'false', 'null']);
+                // user-age was meant as one name
+                $dash = preg_match('/\G([a-z_]+)-([a-z_]+)/i', $this->code, $m, 0, $node->innerStart) ? strtolower("$m[1]_$m[2]") : '';
+                if ($dash !== '' && Catalog::variable($dash)) {
+                    $this->add('error', 'error-unknown-variable-close', [$m[0], $dash], $node->innerStart, $node->innerStart + strlen($m[0]), [[$node->innerStart, $node->innerStart + strlen($m[0]), $dash]]);
+                    $known += [strtolower($m[1]) => true, strtolower($m[2]) => true];
+                    return $known;
+                }
+                $quoted = $this->unquoted($node);
+                if ($quoted) {
+                    $this->add('error', 'error-unquoted', [$node->token->value], $node->innerStart, $node->innerEnd, [[$node->innerStart, $node->innerEnd, Tokenizer::quote($node->token->value)]]);
+                    return $known;
+                }
+                $close = self::VARIABLES[$name] ?? Catalog::closest($name, [...array_keys(Catalog::variables()), ...array_keys($known), 'true', 'false', 'null']);
                 $this->add('error', $close ? 'error-unknown-variable-close' : 'error-unknown-variable', [$node->token->value, $close ?? ''], $node->innerStart, $node->innerEnd, $close ? [[$node->innerStart, $node->innerEnd, $close]] : null);
                 $known[$name] = true;
             }
@@ -215,6 +257,17 @@ class Lint
             $this->add('error', 'error-unknown-variable', [$node->token->value, ''], $node->start, $node->token->end);
         }
         return $known;
+    }
+
+    /** action == edit, where "edit" was meant */
+    private function unquoted(Node $node): bool
+    {
+        $word = $node->name();
+        if (in_array($word, Catalog::ACTIONS, true) || in_array($word, ['autoconfirmed', 'extendedconfirmed', 'sysop', 'bot', 'rollbacker', 'bureaucrat', 'temp', 'named'], true)) {
+            return true;
+        }
+        $before = rtrim(substr($this->code, max(0, $node->start - 20), min(20, $node->start)));
+        return preg_match('/\b(?:contains|rlike|irlike|like|regex)$/', $before) && !str_contains($word, '_') && !Catalog::closest($word, array_keys(Catalog::variables()));
     }
 
     private function unused(): void
@@ -372,6 +425,11 @@ class Lint
                 [$list, $value] = [$node->children[$a], $node->children[$b]];
                 if ($this->filter->type($list) === 'array' && $list->isVar() && $value->isString()) {
                     $not = in_array($node->op, ['!=', '!=='], true) ? '!' : '';
+                    if ($value->value() === '') {
+                        $empty = $list->source($this->code) . ($not ? ' != []' : ' == []');
+                        $this->add('warning', 'warning-list-empty', [$list->name()], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, $empty]], false);
+                        return;
+                    }
                     $this->add('warning', 'warning-list-equals', [$list->name()], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, $not . '(' . $value->source($this->code) . ' in ' . $list->source($this->code) . ')']], false);
                     return;
                 }
@@ -426,7 +484,8 @@ class Lint
                 // only look at plain letters, a set like [a-zA-Z] or \w is fine
                 $letters = preg_replace('/\\\\\\\\|\[(?:\\\\.|[^\]])*\]|\\\\(?:[pPxgkQ](?:\{[^}]*\})?|.)|\(\?[^:=!]*[:=!)]|\[:\w+:\]/u', '', $value);
                 if (!str_contains($value, '(?i') && ($text->op === 'lcase' ? preg_match('/\p{Lu}/u', $letters) : preg_match('/\p{Ll}/u', $letters))) {
-                    $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], $word->start, $word->end);
+                    $edit = $word->isString() && Regex::plain($value) && $change($value) !== '' ? [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]] : null;
+                    $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], $word->start, $word->end, $edit, false);
                 }
             } elseif ($change($value) !== $value && $change($value) !== '') {
                 $this->add('warning', 'warning-never-same', [$this->text($word), $text->op, $change($value)], $word->start, $word->end, [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]], false);
@@ -439,6 +498,9 @@ class Lint
     {
         [$left, $right] = $node->children + [null, null];
         if ($node->type === 'call' && in_array($node->op, ['ip_in_range', 'ip_in_ranges'], true) && $left?->isVar('user_name')) {
+            $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);
+        }
+        if ($node->type === 'compare' && $left->isVar('user_name') && $right->isString() && filter_var($right->value(), FILTER_VALIDATE_IP)) {
             $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);
         }
         if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true)) {
@@ -511,7 +573,13 @@ class Lint
         $place = [$part->start, $part->end];
         $problem = Regex::problem($regex);
         if ($problem) {
-            $this->add('error', 'error-bad-regex', [$problem['message']], ...$place);
+            $sign = match (true) {
+                str_contains($problem['message'], 'parenthes') => '\\(',
+                str_contains($problem['message'], 'character class') => '\\[',
+                str_contains($problem['message'], 'quantifier') => '\\*',
+                default => null,
+            };
+            $this->add('error', $sign ? 'error-bad-regex-sign' : 'error-bad-regex', [$problem['message'], $sign ?? ''], ...$place);
             return;
         }
         if ($node->type === 'keyword' && Regex::always($regex)) {
@@ -553,10 +621,7 @@ class Lint
 
     private function repeated(): void
     {
-        foreach ($this->filter->nodes() as $node) {
-            if ($node->type !== 'logic' || $node->op === '^') {
-                continue;
-            }
+        foreach ($this->filter->chains() as $node) {
             $seen = [];
             foreach ($node->chain() as $part) {
                 $shape = $part->shape();

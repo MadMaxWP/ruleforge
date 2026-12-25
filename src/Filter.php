@@ -33,6 +33,25 @@ class Filter
         return $this->root ? $this->root->walk() : [];
     }
 
+    /** every a & b & c once, not again for a & b. @return Node[] */
+    public function chains(): array
+    {
+        $tops = $inside = [];
+        foreach ($this->nodes() as $node) {
+            if ($node->type !== 'logic' || $node->op === '^') {
+                continue;
+            }
+            if (!isset($inside[spl_object_id($node)])) {
+                $tops[] = $node;
+            }
+            $left = $node->children[0];
+            if ($left->type === 'logic' && $left->op === $node->op && !$left->brackets) {
+                $inside[spl_object_id($left)] = true;
+            }
+        }
+        return $tops;
+    }
+
     /** the last statement decides if the filter matches */
     public function condition(): ?Node
     {
