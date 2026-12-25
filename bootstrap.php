@@ -30,6 +30,12 @@ function e(string|int|float|null $text): string
     return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
 }
 
+/** the address changes with the file, so browsers don't keep an old one */
+function asset(string $file): string
+{
+    return $file . '?' . hash_file('crc32b', __DIR__ . "/public_html/$file");
+}
+
 /** shows views/$name.php inside the page */
 function page(string $name, string $title, array $data = []): void
 {

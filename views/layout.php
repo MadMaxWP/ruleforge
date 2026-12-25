@@ -14,11 +14,11 @@ $languages = I18n::languages();
     <meta name="color-scheme" content="light dark">
     <title><?= e($title === '' ? 'ruleforge' : "$title - ruleforge") ?></title>
     <meta name="description" content="<?= I18n::h('tagline') ?>">
-    <script src="theme.js"></script>
+    <script src="<?= asset('theme.js') ?>"></script>
     <link rel="stylesheet" href="<?= $static ?>/twitter-bootstrap/3.3.7/css/bootstrap.min.css">
     <link rel="stylesheet" href="<?= $static ?>/twitter-bootstrap/3.2.0/css/bootstrap-theme.min.css">
-    <link rel="stylesheet" href="style.css">
-    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="<?= asset('style.css') ?>">
+    <link rel="icon" href="<?= asset('icon.svg') ?>" type="image/svg+xml">
 </head>
 <body>
     <nav class="navbar navbar-default navbar-static-top">
@@ -58,9 +58,9 @@ $languages = I18n::languages();
     </footer>
     <script src="<?= $static ?>/jquery/3.7.1/jquery.min.js"></script>
     <script src="<?= $static ?>/twitter-bootstrap/3.3.7/js/bootstrap.min.js"></script>
-    <script src="app.js"></script>
+    <script src="<?= asset('app.js') ?>"></script>
 <?php foreach ($scripts ?? [] as $script) : ?>
-    <script src="<?= $script ?>"></script>
+    <script src="<?= asset($script) ?>"></script>
 <?php endforeach ?>
 </body>
 </html>
