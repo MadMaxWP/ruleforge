@@ -85,54 +85,63 @@ function code(string $code, string $id): void
 }
 
 /**
+ * two columns like a diff on a wiki, one below the other on a phone
+ *
  * @param array[] $lines from Diff::lines()
- * @param bool $short leaves out the lines that are far from a change
- * @param bool $numbers with line numbers, and the far lines are only folded
+ * @param bool $fold keeps the lines far from a change behind a button, without it they are left out
  */
-function difference(array $lines, bool $short = false, bool $numbers = false): void
+function difference(array $lines, bool $fold = false): void
 {
+    $rows = [];
     $near = [];
-    // whole paragraphs are one line in wikitext, too long when they didn't change
-    $html = array_map(static fn ($line) => e($short && $line[0] === ' ' ? mb_strimwidth($line[1], 0, 150, '…') : $line[1]), $lines);
-    $mark = static fn ($pieces) => implode('', array_map(static fn ($piece) => $piece[0] ? '<b>' . e($piece[1]) . '</b>' : e($piece[1]), $pieces));
+    $number = [1, 1];
     for ($i = 0; $i < count($lines); $i++) {
         if ($lines[$i][0] === ' ') {
+            $rows[] = [' ', $number[0]++, $number[1]++, $lines[$i][1], $lines[$i][1]];
             continue;
         }
         $sides = ['-' => [], '+' => []];
-        for ($start = $i; isset($lines[$i]) && $lines[$i][0] !== ' '; $i++) {
-            $sides[$lines[$i][0]][] = $i;
+        for (; isset($lines[$i]) && $lines[$i][0] !== ' '; $i++) {
+            $sides[$lines[$i][0]][] = $lines[$i][1];
         }
-        $near += array_fill_keys(range($start - 2, $i + 1), true);
-        if (count($sides['-']) === count($sides['+'])) {
-            foreach ($sides['-'] as $n => $old) {
-                $new = $sides['+'][$n];
-                [$html[$old], $html[$new]] = array_map($mark, Diff::words($lines[$old][1], $lines[$new][1]));
-            }
+        $i--;
+        $first = count($rows);
+        foreach (Diff::pairs($sides['-'], $sides['+']) as [$old, $new, $alike]) {
+            $rows[] = ['*', $number[0], $number[1], $old === null ? null : $sides['-'][$old], $new === null ? null : $sides['+'][$new], $alike];
+            $number[0] += $old === null ? 0 : 1;
+            $number[1] += $new === null ? 0 : 1;
         }
+        $near += array_fill_keys(range($first - 2, count($rows) + 1), true);
     }
-    $folds = $numbers && count(array_diff_key($lines, $near)) > 0;
-    if ($folds) {
+    $far = array_diff_key($rows, $near);
+    if ($fold && $far) {
         echo '<p><button type="button" class="btn btn-default btn-sm unfold">' . I18n::h('compare-all') . "</button></p>\n";
     }
-    echo '<pre class="diff' . ($numbers ? ' numbers' : '') . '" dir="ltr">';
-    $gap = false;
-    $count = ['-' => 0, '+' => 0];
-    foreach ($lines as $i => [$sign]) {
-        $far = !isset($near[$i]);
-        $count['-'] += $sign === '+' ? 0 : 1;
-        $count['+'] += $sign === '-' ? 0 : 1;
-        if (($short || $numbers) && $far && !$gap) {
-            echo "<span class=\"text-muted gap\">&hellip;\n</span>";
+    $marked = static fn ($pieces) => implode('', array_map(static fn ($piece) => $piece[0] ? '<b>' . e($piece[1]) . '</b>' : e($piece[1]), $pieces));
+    // an empty cell has nothing to show on a phone
+    $cell = static fn (string $class, ?string $html) => $html === null ? '<td class="none"></td><td class="none"></td>' : "<td class=\"sign $class\"></td><td class=\"$class\">$html</td>";
+    echo '<table class="diff" dir="ltr"><colgroup><col class="sign"><col><col class="sign"><col></colgroup><tbody>';
+    $hidden = true;
+    foreach ($rows as $i => $row) {
+        if (isset($far[$i])) {
+            $hidden = true;
+            if (!$fold) {
+                continue;
+            }
+        } elseif ($hidden) {
+            $hidden = false;
+            echo '<tr class="gap"><td colspan="2">' . I18n::h('line', $row[1]) . '</td><td colspan="2" class="again">' . I18n::h('line', $row[2]) . "</td></tr>\n";
         }
-        $gap = $far;
-        if ($short && $far) {
+        if ($row[0] === ' ') {
+            // whole paragraphs are one line in wikitext, too long when they didn't change
+            $text = e($fold ? $row[3] : mb_strimwidth($row[3], 0, 150, '…'));
+            echo '<tr' . (isset($far[$i]) ? ' class="far"' : '') . "><td class=\"sign\"></td><td>$text</td><td class=\"sign again\"></td><td class=\"again\">$text</td></tr>\n";
             continue;
         }
-        $class = ['+' => 'added', '-' => 'removed', ' ' => ''][$sign] . ($numbers && $far ? 'far' : '');
-        echo "<span class=\"$class\"" . ($numbers ? ' data-line="' . $count[$sign === '-' ? '-' : '+'] . '"' : '') . ">$sign $html[$i]\n</span>";
+        [$old, $new] = $row[5] ? array_map($marked, Diff::words($row[3], $row[4])) : [$row[3] === null ? null : e($row[3]), $row[4] === null ? null : e($row[4])];
+        echo '<tr>' . $cell('removed', $old) . $cell('added', $new) . "</tr>\n";
     }
-    echo "</pre>\n";
+    echo "</tbody></table>\n";
 }
 
 /** what a fix changes, with a bit of the text around it. @param array[] $edits [start, end, new text] */

@@ -36,10 +36,17 @@ class Diff
      */
     public static function words(string $old, string $new): array
     {
-        $split = static fn ($line) => preg_match_all('/\w+|\s+|./us', $line, $m) ? $m[0] : [];
+        $split = static fn ($line) => preg_match_all('/[\p{L}\p{M}\p{N}_]+|\s+|[!=<>:&|]+|./us', $line, $m) ? $m[0] : [];
+        $words = self::myers($split($old), $split($new));
+        // a space or a comma that stayed between two changes only makes it hard to read
+        $steps = [];
+        foreach ($words as $i => [$sign, $word]) {
+            $between = $sign === ' ' && $i > 0 && isset($words[$i + 1]) && $words[$i - 1][0] !== ' ' && $words[$i + 1][0] !== ' ';
+            array_push($steps, ...($between && !preg_match('/[\p{L}\p{N}]/u', $word) ? [['-', $word], ['+', $word]] : [[$sign, $word]]));
+        }
         $sides = [[], []];
         $kept = 0;
-        foreach (self::myers($split($old), $split($new)) as [$sign, $word]) {
+        foreach ($steps as [$sign, $word]) {
             $kept += $sign === ' ' ? strlen($word) : 0;
             foreach ([['-', 0], ['+', 1]] as [$own, $side]) {
                 if ($sign === ' ' || $sign === $own) {
@@ -53,7 +60,59 @@ class Diff
             }
         }
         // marking nearly everything helps nobody
-        return $kept * 3 < max(strlen($old), strlen($new)) ? [[[false, $old]], [[false, $new]]] : $sides;
+        return $kept * 4 < max(strlen($old), strlen($new)) ? [[[false, $old]], [[false, $new]]] : $sides;
+    }
+
+    /**
+     * which removed and added lines belong next to each other, the most alike ones
+     *
+     * @param string[] $old
+     * @param string[] $new
+     * @return array{?int, ?int, bool}[] place in both lists and if they are alike
+     */
+    public static function pairs(array $old, array $new): array
+    {
+        [$n, $m] = [count($old), count($new)];
+        $words = static fn ($line) => preg_match_all('/[\p{L}\p{M}\p{N}_]+/u', $line, $m) ? array_count_values($m[0]) : [];
+        $match = [];
+        if ($n * $m <= 10_000) {
+            [$a, $b] = [array_map($words, $old), array_map($words, $new)];
+            $best = array_fill(0, $n + 1, array_fill(0, $m + 1, 0.0));
+            $alike = [];
+            for ($i = $n - 1; $i >= 0; $i--) {
+                for ($j = $m - 1; $j >= 0; $j--) {
+                    $both = 0;
+                    foreach ($a[$i] as $word => $times) {
+                        $both += min($times, $b[$j][$word] ?? 0);
+                    }
+                    $most = max(array_sum($a[$i]), array_sum($b[$j]));
+                    $share = $most ? $both / $most : 0;
+                    $alike[$i][$j] = $share >= 0.4 ? $share : 0;
+                    $best[$i][$j] = max($best[$i + 1][$j], $best[$i][$j + 1], $alike[$i][$j] ? $alike[$i][$j] + $best[$i + 1][$j + 1] : 0);
+                }
+            }
+            for ($i = $j = 0; $i < $n && $j < $m;) {
+                if ($alike[$i][$j] && abs($best[$i][$j] - $alike[$i][$j] - $best[$i + 1][$j + 1]) < 1e-9) {
+                    $match[] = [$i++, $j++];
+                } elseif ($best[$i + 1][$j] >= $best[$i][$j + 1]) {
+                    $i++;
+                } else {
+                    $j++;
+                }
+            }
+        }
+        // what is left fills the rows in between
+        $rows = [];
+        [$i, $j] = [0, 0];
+        foreach ([...$match, [$n, $m]] as [$toI, $toJ]) {
+            while ($i < $toI || $j < $toJ) {
+                $rows[] = [$i < $toI ? $i++ : null, $j < $toJ ? $j++ : null, false];
+            }
+            if ($i < $n && $j < $m) {
+                $rows[] = [$i++, $j++, true];
+            }
+        }
+        return $rows;
     }
 
     private static function myers(array $a, array $b): array

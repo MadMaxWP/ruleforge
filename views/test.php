@@ -103,7 +103,7 @@ $edits = static function (array $rows) use ($found): void {
 
     <fieldset class="choices">
         <legend><?= I18n::h('test-on') ?></legend>
-<?php foreach (['own', 'edit', 'log', 'recent', ...($source ? ['hits'] : [])] as $choice) : ?>
+<?php foreach ([...($source ? ['hits'] : []), 'recent', 'edit', 'log', 'own'] as $choice) : ?>
         <label class="radio-inline"><input type="radio" name="on" value="<?= $choice ?>"<?= $on === $choice ? ' checked' : '' ?>> <?= I18n::h("test-$choice") ?></label>
 <?php endforeach ?>
     </fieldset>
@@ -183,16 +183,21 @@ $edits = static function (array $rows) use ($found): void {
 <?php endforeach ?>
             </select>
         </div>
-<?php foreach (['byuser', 'bypage', 'tag', 'until'] as $field) : ?>
-        <div class="form-group col-xs-6 col-sm-3 for-recent">
-            <label for="<?= $field ?>"><?= I18n::h("test-$field") ?></label>
-            <input type="<?= $field === 'until' ? 'date' : 'text' ?>" class="form-control" id="<?= $field ?>" name="<?= $field ?>" value="<?= e($$field) ?>" autocapitalize="off">
-        </div>
-<?php endforeach ?>
-        <div class="checkbox col-sm-12 for-recent">
-            <label><input type="checkbox" name="anon" value="1"<?= $anon ? ' checked' : '' ?>> <?= I18n::h('test-anon') ?></label>
-        </div>
     </div>
+    <details class="for-recent"<?= $byuser . $bypage . $tag . $until !== '' || $anon ? ' open' : '' ?>>
+        <summary><?= I18n::h('test-only') ?></summary>
+        <div class="row">
+<?php foreach (['byuser', 'bypage', 'tag', 'until'] as $field) : ?>
+            <div class="form-group col-xs-6 col-sm-3">
+                <label for="<?= $field ?>"><?= I18n::h("test-$field") ?></label>
+                <input type="<?= $field === 'until' ? 'date' : 'text' ?>" class="form-control" id="<?= $field ?>" name="<?= $field ?>" value="<?= e($$field) ?>" autocapitalize="off">
+            </div>
+<?php endforeach ?>
+            <div class="checkbox col-sm-12">
+                <label><input type="checkbox" name="anon" value="1"<?= $anon ? ' checked' : '' ?>> <?= I18n::h('test-anon') ?></label>
+            </div>
+        </div>
+    </details>
 
     <div class="form-group for-own for-edit for-log">
         <label for="also"><?= I18n::h('test-also') ?></label>
@@ -245,7 +250,7 @@ $edits = static function (array $rows) use ($found): void {
     </div>
 <?php if ($one['diff'] && $on !== 'own') : ?>
     <h2><?= I18n::h('test-diff') ?></h2>
-<?php difference(array_slice($one['diff'], 0, 3000), true) ?>
+<?php difference(array_slice($one['diff'], 0, 3000)) ?>
 <?php endif ?>
     <details>
         <summary><?= I18n::h('test-vars') ?></summary>

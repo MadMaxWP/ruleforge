@@ -33,6 +33,14 @@ Send `action` to `/api.php` with `rules`, or with `wiki` and `id`.
 
 `regex` takes `pattern` and `text`, and returns what the pattern means and what it matches.
 
+## On the wiki
+
+`gadget/ruleforge.js` shows the tips under the rules on Special:AbuseFilter. Copy it to a page like `User:Example/ruleforge.js` on Meta and add this to your `global.js`:
+
+    mw.loader.load( 'https://meta.wikimedia.org/w/index.php?title=User:Example/ruleforge.js&action=raw&ctype=text/javascript' );
+
+For a public filter it sends only the wiki and the number. The rules in the box are sent when you press the button. For private and protected filters nothing is sent.
+
 ## Contributing
 
 Pull requests and [issues](https://github.com/MadMaxWP/ruleforge/issues) are welcome. Run the tests before you send one.

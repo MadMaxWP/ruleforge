@@ -2,7 +2,7 @@
 
 use Ruleforge\I18n;
 
-$menu = ['examples', 'make', 'check', 'test', 'scan', 'regex', 'compare', 'reference', 'help'];
+$menu = ['check', 'scan', 'test', 'compare', 'examples', 'reference', 'make', 'regex', 'help'];
 $static = 'https://tools-static.wmflabs.org/cdnjs/ajax/libs';
 $languages = I18n::languages();
 $named = static fn ($code) => class_exists('Locale') ? Locale::getDisplayLanguage($code, $code) : $code;

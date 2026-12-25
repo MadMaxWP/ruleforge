@@ -91,4 +91,10 @@ $data['source'] = $code === '' ? null : Load::source($source, $code);
 if ($data['source'] && $data['wiki'] === '' || field('run') === '' && $data['source']) {
     $data['wiki'] = $data['source']['host'];
 }
+// old hits of a loaded filter are the easiest start, without a filter there are none
+if ($data['on'] === 'hits' && !$data['source']) {
+    $data['on'] = 'own';
+} elseif (field('on') === '' && field('open') === '' && $data['source']) {
+    $data['on'] = 'hits';
+}
 page('test', I18n::t('nav-test'), $data);

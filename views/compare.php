@@ -74,7 +74,7 @@ $before = array_values(array_filter(array_slice($history['rows'], $i + 1), stati
 <?php $same && alert('success', I18n::h($same)) ?>
 <?php if ($lines) : ?>
 <h2><?= I18n::h('compare-diff') ?></h2>
-<?php difference($lines, false, true) ?>
+<?php difference($lines, true) ?>
 <?php endif ?>
 <?php if ($notes !== null) : ?>
 <?php if ($notes) : ?>

@@ -41,7 +41,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
     <div class="panel panel-default" id="changes">
         <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('changes') ?></h2></div>
         <div class="panel-body">
-<?php difference(Diff::lines(rtrim($before), rtrim($code)), true) ?>
+<?php difference(Diff::lines(rtrim($before), rtrim($code))) ?>
             <input type="hidden" name="before" value="<?= e($before) ?>">
             <button type="submit" class="btn btn-default" name="do" value="undo"><?= I18n::h('undo') ?></button>
         </div>
@@ -106,7 +106,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php endforeach ?>
                 <li><?= I18n::h('light-same') ?></li>
             </ul>
-<?php difference(Diff::lines($code, $light['code'])) ?>
+<?php difference(Diff::lines($code, $light['code']), true) ?>
             <button type="submit" class="btn btn-default" name="do" value="light"><?= I18n::h('light-use') ?></button>
 <?php else : ?>
             <p><?= I18n::h('light-good') ?></p>

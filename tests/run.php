@@ -348,6 +348,15 @@ same(['hint-unknown-variable'], array_column(Lint::check('brand_new_thing == 1',
 // diff and variables
 same([[' ', 'a'], ['-', 'b'], ['+', 'c'], [' ', 'd']], Diff::lines("a\nb\nd", "a\nc\nd"), 'diff');
 same([[[true, 'old'], [false, ' == 1 & x']], [[true, 'new'], [false, ' == 1 & x']]], Diff::words('old == 1 & x', 'new == 1 & x'), 'words of a diff');
+same([[[false, 'a '], [true, '< 1']], [[false, 'a '], [true, '>= 2']]], Diff::words('a < 1', 'a >= 2'), 'a space between two changes');
+same([[null, 0, false], [0, 1, true]], Diff::pairs(['user_age == 0 &'], ['action == "edit" &', 'user_age == 5 &']), 'like lines next to each other');
+same([[0, 0, true], [1, null, false]], Diff::pairs(['a b c', 'x'], ['a b d']), 'a removed line');
+same([[0, null, false]], Diff::pairs(['a'], []), 'only removed');
+// no line may get lost in the two columns
+foreach ([[['a b', 'c d', 'e'], ['c d x', 'f', 'g', 'e e']], [array_map(strval(...), range(1, 150)), array_map(strval(...), range(100, 260))]] as [$old, $new]) {
+    $pairs = Diff::pairs($old, $new);
+    same([array_keys($old), array_keys($new)], [array_values(array_filter(array_column($pairs, 0), is_int(...))), array_values(array_filter(array_column($pairs, 1), is_int(...)))], 'all lines of both sides');
+}
 $vars = Tester::text("one\ntwo", "one\ntwo\nsee https://example.org.");
 same(['see https://example.org.'], $vars['added_lines'], 'added lines');
 same(['https://example.org/'], $vars['added_links'], 'added links');

@@ -4,7 +4,7 @@
 			"Max"
 		]
 	},
-	"tagline": "Make, check and test abuse filters",
+	"tagline": "Check, test and make abuse filters",
 	"menu": "Menu",
 	"theme": "Dark or light",
 	"language": "Language",
@@ -27,7 +27,8 @@
 	"home-reference": "Every variable and function, with what it does and how heavy it is.",
 	"home-help": "How filters work, and how to do things here.",
 	"home-tools": "Tools",
-	"home-quick": "Check a filter that is already on a wiki",
+	"home-quick": "Check a filter",
+	"home-load": "Or load one from a wiki",
 	"footer-by": "Brought to you by $1",
 	"footer-source": "View source",
 	"footer-issues": "Report a problem",
@@ -764,6 +765,7 @@
 	"test-groups": "User groups, separated by commas",
 	"test-target": "New title, for moves",
 	"test-more": "More details",
+	"test-only": "More options",
 	"test-revision": "Diff link or revision number",
 	"test-limit": "How many",
 	"test-anon": "Only logged-out users",

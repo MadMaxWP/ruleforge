@@ -53,16 +53,29 @@ footer p { margin: 0 0 3px; }
 .code { position: relative; margin-bottom: 10px; }
 .code .copy { position: absolute; top: 5px; inset-inline-end: 5px; }
 .code pre { min-height: 40px; padding-inline-end: 65px; }
-.diff { padding: 0; }
-.diff span { display: block; padding: 0 10px; }
-.diff .added { background: #dff0d8; }
-.diff .removed { background: #f2dede; }
+.diff { width: 100%; table-layout: fixed; margin-bottom: 10px; font-family: Menlo, Monaco, Consolas, "Courier New", monospace; font-size: 13px; }
+.diff td { padding: 1px 6px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff col.sign { width: 1.6em; }
+.diff td.sign { padding: 1px 0; text-align: center; font-weight: bold; }
+.diff .sign.removed::before { content: "\2212"; }
+.diff .sign.added::before { content: "+"; }
+.diff .gap td { padding-top: 8px; font-weight: bold; }
+.diff tr:not(.gap) > td { border-bottom: 1px solid transparent; }
+.diff .added { background: #dff0d8; background-clip: padding-box; }
+.diff .removed { background: #f2dede; background-clip: padding-box; }
 .diff .added b { background: #a6dba0; }
 .diff .removed b { background: #e8a5a5; }
 .diff .far { display: none; }
-.diff.show-far .far { display: block; }
-.diff.show-far .gap { display: none; }
-.diff.numbers span[data-line]::before { content: attr(data-line); display: inline-block; min-width: 2.5em; opacity: .6; }
+.diff.show-far .far { display: table-row; }
+.diff.show-far .gap ~ .gap { display: none; }
+@media (max-width: 767px) {
+    .diff, .diff tbody { display: block; }
+    .diff colgroup { display: none; }
+    .diff tr { display: grid; grid-template-columns: 1.6em 1fr; }
+    .diff.show-far .far { display: grid; }
+    .diff .gap td:first-child { grid-column: 1 / 3; }
+    .diff .again, .diff .none { display: none; }
+}
 .edits { display: inline-block; margin-top: 5px; color: inherit; background: none; padding: 0; }
 .edits del { background: #f2dede; }
 .edits ins { background: #dff0d8; text-decoration: none; }
