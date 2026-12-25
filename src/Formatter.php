@@ -12,6 +12,19 @@ class Formatter
 
     public static function run(string $code): string
     {
+        // a comment can move out of brackets, then they fit on one line
+        for ($round = 0; $round < 3; $round++) {
+            $out = self::once($code);
+            if ($out === $code) {
+                break;
+            }
+            $code = $out;
+        }
+        return $code;
+    }
+
+    private static function once(string $code): string
+    {
         $formatter = new self();
         $formatter->filter = new Filter($code);
         $root = $formatter->filter->root;
@@ -92,7 +105,7 @@ class Formatter
             }
             return $comments . $out;
         }
-        if ($node->type === 'not' && $node->children[0]->brackets) {
+        if ($node->type === 'not' && ($node->children[0]->brackets || $node->children[0]->type === 'call')) {
             if (in_array($node->children[0]->type, ['call', 'atom'], true)) {
                 self::bare($node->children[0]);
             }

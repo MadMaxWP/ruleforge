@@ -20,7 +20,7 @@ class Opener
         $root = $opener->filter->root;
         $condition = $opener->filter->condition();
         if (!$root || !$condition) {
-            return ['match' => 'all', 'items' => []];
+            return ['match' => 'all', 'items' => [], 'notes' => $opener->filter->comments !== []];
         }
         // everything before the last statement is kept as it is
         $setup = $condition === $root ? '' : trim(substr($code, $root->innerStart, $condition->start - $root->innerStart));

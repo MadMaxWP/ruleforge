@@ -275,6 +275,9 @@ class Explain
                 $what = $node->op === 'count' ? $this->thing($kids[0]) : ($kids[0]->isVar() ? $this->thing($kids[0]) : '`' . ($this->filter->constant($kids[0])?->string() ?? '…') . '`');
                 return I18n::t('func-' . $node->op, $what, $this->thing($kids[1]));
             }
+            if ($node->op === 'count') {
+                return I18n::t($kids[0]->isVar() && str_contains($kids[0]->name(), 'lines') ? 'func-count-lines' : 'func-count-items', $this->thing($kids[0]));
+            }
             return I18n::t('func-' . $node->op, ...array_map($this->thing(...), $kids));
         }
         return match ($node->type) {

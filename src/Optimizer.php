@@ -13,6 +13,12 @@ class Optimizer
 
     private Filter $filter;
 
+    /** a condition next to the prices above */
+    private const CONDITION = 3;
+
+    /** @var array<int, float> how often a part is true, by object id */
+    private array $chances = [];
+
     /** @return array{code: string, notes: string[], before: array, after: array} */
     public static function run(string $code): array
     {
@@ -39,6 +45,39 @@ class Optimizer
         return ['code' => $code, 'notes' => array_values($notes), 'before' => self::numbers($filter), 'after' => self::numbers(new Filter($code))];
     }
 
+    /** edits like a wiki gets them every day, made up but with the real shares. @return array[] */
+    private static function edits(): array
+    {
+        static $edits = null;
+        return $edits ??= json_decode(file_get_contents(__DIR__ . '/../data/edits.json'), true);
+    }
+
+    /** what a filter costs for a normal edit */
+    private static function weight(string $code): float
+    {
+        $filter = new Filter($code);
+        $used = $filter->variables();
+        $sum = 0;
+        foreach (self::edits() as $edit) {
+            $evaluator = new Evaluator(array_intersect_key($edit, $used));
+            try {
+                $evaluator->matches($filter->root);
+            } catch (SyntaxError) {
+                // stopped there, like on the wiki
+            }
+            $sum += $evaluator->conditions * self::CONDITION;
+            foreach ($used as $name => $nodes) {
+                foreach ($nodes as $node) {
+                    if (isset($evaluator->seen[spl_object_id($node)])) {
+                        $sum += self::PRICE[Catalog::variable($name)['cost'] ?? 0];
+                        break;
+                    }
+                }
+            }
+        }
+        return $sum / count(self::edits());
+    }
+
     private static function numbers(Filter $filter): array
     {
         $first = $filter->required()[0] ?? null;
@@ -49,18 +88,33 @@ class Optimizer
         ];
     }
 
-    /** things like a[0] may only run after the check that guards them */
+    /** things like a[0], or a search for a page title, can stop the filter with an error. they stay where they are */
     private function movable(Node $node): bool
     {
         foreach ($node->walk() as $part) {
             if (in_array($part->type, ['assign', 'assignindex', 'append', 'index', 'statements'], true)
                 || $part->type === 'mul' && $part->op !== '*'
                 || $part->type === 'call' && in_array($part->op, ['set', 'set_var'], true)
+                || $this->risky($part)
             ) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** a pattern with text from the edit in it, it can be broken */
+    private function risky(Node $node): bool
+    {
+        $pattern = match (true) {
+            $node->type === 'keyword' && in_array($node->op, ['rlike', 'irlike', 'regex'], true) => $node->children[1],
+            $node->type === 'call' && in_array($node->op, ['rcount', 'ircount', 'get_matches', 'str_replace_regexp'], true) => $node->children[0] ?? null,
+            default => null,
+        };
+        if (!$pattern || str_contains($pattern->source($this->filter->code), 'rescape')) {
+            return false;
+        }
+        return $this->filter->variables($pattern) !== [];
     }
 
     /** groups where only true or false matters. @return \Generator<Node> */
@@ -125,6 +179,10 @@ class Optimizer
                 $text .= substr($this->filter->code, $at, $from - $at) . $piece;
                 $at = $to;
             }
+            $code = $this->filter->code;
+            if (self::weight(substr_replace($code, $text, $slots[0][0], $at - $slots[0][0])) > self::weight($code)) {
+                continue;
+            }
             return [$slots[0][0], $at, $text, 'note-order'];
         }
         return null;
@@ -176,60 +234,79 @@ class Optimizer
         $true = $this->chance($node);
         $ends = $op === '&' ? 1 - $true : $true;
         // whole steps, so parts that are about the same stay where they were
-        return round(log($this->price($node) / max($ends, 0.02), 3));
+        $rank = round(log($this->price($node) / max($ends, 0.01)) * 2);
+        // the ones that ask the database or parse the page always wait for the others
+        return $this->filter->cost($node) >= Catalog::HEAVY ? $rank + 100 : $rank;
     }
 
+    /** the price of a part, with the pieces of a group that are not reached left out */
     private function price(Node $node): float
     {
-        $price = 1.0;
-        $seen = [];
-        foreach ($node->walk() as $part) {
-            if ($part->isVar() && !isset($seen[$part->name()])) {
-                $seen[$part->name()] = true;
-                $price += self::PRICE[Catalog::variable($part->name())['cost'] ?? 0];
+        if ($node->type === 'not') {
+            return $this->price($node->children[0]);
+        }
+        if ($node->type === 'logic' && $node->op !== '^') {
+            $price = 0.0;
+            $reached = 1.0;
+            foreach ($node->chain() as $part) {
+                $price += $reached * $this->price($part);
+                $reached *= $node->op === '&' ? $this->chance($part) : 1 - $this->chance($part);
             }
-            $price += match (true) {
-                $part->type === 'keyword' && in_array($part->op, ['rlike', 'irlike', 'regex'], true) => 3,
-                $part->type === 'call' => in_array($part->op, ['equals_to_any', 'length', 'strlen'], true) ? 0.2 : 3,
-                default => 0.1,
+            return $price;
+        }
+        $price = 0.1;
+        foreach (array_keys($this->filter->variables($node)) as $name) {
+            $price += self::PRICE[Catalog::variable($name)['cost'] ?? 0];
+        }
+        foreach ($node->walk() as $part) {
+            $price += match ($part->type) {
+                'compare', 'keyword', 'call' => self::CONDITION,
+                default => 0,
             };
+            if (in_array($part->op, ['rlike', 'irlike', 'regex', 'rcount', 'ircount', 'get_matches', 'ccnorm', 'norm'], true)) {
+                $price += 2;
+            }
         }
         return $price;
     }
 
-    /** rough guess how often a check is true on a normal wiki */
+    /** how often a part is true, counted on normal edits */
     private function chance(Node $node): float
+    {
+        return $this->chances[spl_object_id($node)] ??= $this->count($node);
+    }
+
+    private function count(Node $node): float
+    {
+        $edits = self::edits();
+        $used = $this->filter->variables($node);
+        foreach ($node->walk() as $part) {
+            // own variables and those of rare extensions have no value here
+            if ($part->isVar() && !array_key_exists(Catalog::deprecated()[$part->name()] ?? $part->name(), $edits[0])) {
+                return $this->guess($node);
+            }
+        }
+        $true = 0;
+        foreach ($edits as $edit) {
+            try {
+                $true += (new Evaluator(array_intersect_key($edit, $used)))->matches($node) ? 1 : 0;
+            } catch (SyntaxError) {
+                return $this->guess($node);
+            }
+        }
+        return ($true + 0.5) / (count($edits) + 1);
+    }
+
+    private function guess(Node $node): float
     {
         if ($node->type === 'not') {
             return 1 - $this->chance($node->children[0]);
         }
-        if ($node->type === 'logic') {
-            $all = array_map($this->chance(...), $node->op === '^' ? $node->children : $node->chain());
-            return match ($node->op) {
-                '&' => array_product($all),
-                '|' => 1 - array_product(array_map(static fn ($chance) => 1 - $chance, $all)),
-                default => 0.5,
-            };
+        if ($node->type === 'logic' && $node->op !== '^') {
+            $all = array_map($this->chance(...), $node->chain());
+            return $node->op === '&' ? array_product($all) : 1 - array_product(array_map(static fn ($chance) => 1 - $chance, $all));
         }
-        $names = array_keys($this->filter->variables($node));
-        $not = $node->type === 'compare' && in_array($node->op, ['!=', '!=='], true);
-        $source = $node->source($this->filter->code);
-        $chance = match ($names) {
-            ['action'] => str_contains($source, '"edit"') || str_contains($source, "'edit'") ? 0.9 : 0.05,
-            ['page_namespace'] => preg_match('/(?<![\d-])0(?!\d)/', $source) ? 0.7 : 0.12,
-            ['user_groups'], ['user_rights'], ['global_user_groups'] => str_contains($source, 'confirmed') ? 0.8 : 0.3,
-            ['user_type'] => 0.15,
-            ['user_editcount'], ['user_age'] => 0.2,
-            ['page_id'], ['page_age'] => 0.1,
-            ['user_name'], ['page_title'], ['page_prefixedtitle'] => 0.02,
-            default => match (true) {
-                in_array($node->type, ['keyword', 'call'], true) => 0.05,
-                // two different variables are almost never the same
-                $node->type === 'compare' && count($names) > 1 && in_array($node->op, ['=', '==', '===', '!=', '!=='], true) => 0.05,
-                default => 0.3,
-            },
-        };
-        return $not ? 1 - $chance : $chance;
+        return in_array($node->type, ['keyword', 'call'], true) ? 0.05 : 0.3;
     }
 
     /** "a" in x | "b" in x becomes contains_any(x, "a", "b"), same for == and rlike */

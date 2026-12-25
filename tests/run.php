@@ -188,6 +188,23 @@ same(
     Optimizer::run('!("autoconfirmed" in user_rights) & page_namespace == 3 & user_name != page_title')['code'],
     'almost always true goes last'
 );
+foreach ([
+    // nearly every edit is smaller than 1000, so it stops nobody
+    '!("autoconfirmed" in user_rights) & "x" in added_lines & edit_delta < 1000',
+    'user_type != "named" & page_namespace == 0 & added_lines rlike "a+b"',
+    // a title can be a broken pattern, nothing moves over it
+    'added_lines rlike page_title & page_namespace == 3',
+] as $code) {
+    same($code, Optimizer::run($code)['code'], 'order that is good already');
+}
+same('!("a" in removed_lines) & !(user_name in page_recent_contributors)', Optimizer::run('!(user_name in page_recent_contributors) & !("a" in removed_lines)')['code'], 'heavy goes last');
+same('page_namespace == 3 & added_lines rlike rescape(page_title)', Optimizer::run('added_lines rlike rescape(page_title) & page_namespace == 3')['code'], 'escaped title');
+$long = '!(contains_any(added_lines, "' . implode('", "', range(1000, 1030)) . '"))';
+same(Formatter::run($long), Formatter::run(Formatter::run($long)), 'tidy twice');
+$both = Formatter::run("action == \"edit\" & (page_id == 1 & page_namespace == 0 /* a */)");
+same($both, Formatter::run($both), 'tidy twice with a comment');
+same(false, str_contains(json_encode(Explain::run('count(removed_lines) == 0')), '$2'), 'count of a list');
+same(true, Opener::form('/* nothing */')['notes'], 'only a comment');
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
 same('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"', Optimizer::run('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"')['code'], 'guards stay in front');
 

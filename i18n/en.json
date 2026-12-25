@@ -348,6 +348,8 @@
 	"func-rmdoubles": "$1 without repeated characters",
 	"func-rmwhitespace": "$1 without spaces",
 	"func-count": "the number of times $1 is in $2",
+	"func-count-lines": "the number of lines in $1",
+	"func-count-items": "the number of items in $1",
 	"func-rcount": "the number of times the pattern $1 is in $2",
 	"func-ircount": "the number of times the pattern $1 is in $2 (capitals don't matter)",
 	"func-get_matches": "what the pattern $1 finds in $2",
