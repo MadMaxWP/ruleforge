@@ -4,19 +4,21 @@
     var rf = window.ruleforge;
     var t = rf.t;
     var el = rf.el;
-    var form = { match: 'all', items: [] };
+    var opened = rf.data.form;
+    var form = opened || { match: 'all', items: [] };
     var then = { by: ['user'], times: 3, seconds: 60 };
 
     var OPS = {
-        text: ['any', 'all', 'none', 'is', 'starts', 'ends', 'regex', 'not_regex', 'times', 'longer', 'shorter'],
+        text: ['any', 'all', 'none', 'is', 'isnot', 'starts', 'ends', 'regex', 'not_regex', 'times', 'longer', 'shorter'],
         number: ['less', 'more', 'is', 'not'],
         time: ['less', 'more'],
         choice: ['is', 'not'],
         group: ['in', 'not'],
         ip: ['in', 'not'],
         yesno: ['yes', 'no'],
-        delta: ['grew', 'shrank'],
-        pattern: []
+        delta: ['grew', 'shrank', 'under'],
+        pattern: [],
+        code: []
     };
     var UNITS = [[60, 'minutes'], [3600, 'hours'], [86400, 'days'], [2592000, 'months'], [31536000, 'years']];
 
@@ -65,7 +67,11 @@
             notes.append(el('div', { class: 'alert alert-' + { error: 'danger', warning: 'warning', hint: 'info' }[problem.level] }, rf.rich(problem.text)));
         });
         var words = document.getElementById('words');
-        words.replaceChildren(el('p', {}, answer.explain.head), rf.lines(answer.explain.lines));
+        words.replaceChildren();
+        if (answer.explain.setup.length) {
+            words.append(el('p', {}, t('explain-setup')), rf.lines(answer.explain.setup));
+        }
+        words.append(el('p', {}, answer.explain.head), rf.lines(answer.explain.lines));
         document.getElementById('code').textContent = answer.rules;
         document.getElementById('rules').value = answer.rules;
         document.getElementById('import').value = answer.import;
@@ -93,8 +99,8 @@
         return wrap;
     }
 
-    function area(item, placeholder) {
-        return el('textarea', { class: 'form-control wide', rows: String(Math.min(6, Math.max(2, String(item.value || '').split('\n').length))), placeholder: t(placeholder), 'aria-label': t(placeholder), autocapitalize: 'off', value: item.value || '', oninput: function (event) {
+    function area(item, placeholder, code) {
+        return el('textarea', { class: 'form-control wide' + (code ? ' rules' : ''), dir: code ? 'ltr' : null, spellcheck: code ? 'false' : null, rows: String(Math.min(code ? 14 : 6, Math.max(2, String(item.value || '').split('\n').length))), placeholder: t(placeholder), 'aria-label': t(placeholder), autocapitalize: 'off', value: item.value || '', oninput: function (event) {
             item.value = event.target.value;
             update();
         } });
@@ -119,14 +125,15 @@
         }
         switch (type.kind) {
             case 'choice':
-                return [el('div', { class: 'wide choices-list' }, type.values.map(function (value) {
+                // a wiki can have more namespaces than the usual ones
+                return [el('div', { class: 'wide' }, type.values.concat(item.value.filter(function (value) { return type.values.indexOf(value) === -1; })).map(function (value) {
                     return el('label', { class: 'checkbox-inline' }, el('input', { type: 'checkbox', checked: item.value.indexOf(value) !== -1, onchange: function (event) {
                         item.value = item.value.filter(function (other) { return other !== value; });
                         if (event.target.checked) {
                             item.value.push(value);
                         }
                         update();
-                    } }), ' ' + t(type.choices + '-' + value));
+                    } }), ' ' + (rf.data.texts[type.choices + '-' + value] ? t(type.choices + '-' + value) : t(type.choices + '-other', value)));
                 }).reduce(function (all, label) {
                     all.append(label);
                     return all;
@@ -143,6 +150,8 @@
                 return [number(item, 'value', 'unit-bytes')];
             case 'pattern':
                 return [patternBox(item, 'value')];
+            case 'code':
+                return [area(item, 'make-code-placeholder', true)];
             case 'yesno':
                 return [];
         }
@@ -177,18 +186,21 @@
         var type = kind(item.subject).kind;
         var line = el('div', { class: 'check check-' + group });
         line.append(el('span', { class: 'label label-default label-' + group }, t('label-' + group)));
-        line.append(rf.select(Object.keys(rf.data.subjects[group]).map(function (name) { return [name, t('subject-' + name)]; }), item.subject, function (name) {
-            var next = fresh(name);
-            // keep what was typed when the new one works the same way
-            if (kind(name).kind === type) {
-                next.op = item.op;
-                next.value = type === 'choice' ? [] : item.value;
-                next.loose = item.loose;
-            }
-            parent.items[parent.items.indexOf(item)] = next;
-            redraw();
-            update();
-        }));
+        // own rules have nothing to choose
+        if (type !== 'code') {
+            line.append(rf.select(Object.keys(rf.data.subjects[group]).map(function (name) { return [name, t('subject-' + name)]; }), item.subject, function (name) {
+                var next = fresh(name);
+                // keep what was typed when the new one works the same way
+                if (kind(name).kind === type) {
+                    next.op = item.op;
+                    next.value = type === 'choice' ? [] : item.value;
+                    next.loose = item.loose;
+                }
+                parent.items[parent.items.indexOf(item)] = next;
+                redraw();
+                update();
+            }, t('make-when')));
+        }
         if (ops.length) {
             line.append(rf.select(ops.map(function (op) {
                 var name = op === 'not' && (type === 'group' || type === 'ip') ? 'notin' : op;
@@ -240,7 +252,7 @@
                 }
             });
             var add = el('div', { class: 'buttons add' }, el('span', {}, t('make-add')));
-            [['user', 'user_groups'], ['page', 'page_namespace'], ['change', 'added_lines']].forEach(function (button) {
+            [['user', 'user_groups'], ['page', 'page_namespace'], ['change', 'added_lines'], ['code', 'code']].forEach(function (button) {
                 add.append(el('button', { type: 'button', class: 'btn btn-default', onclick: function () {
                     group.items.push(fresh(button[1]));
                     redraw();
@@ -294,23 +306,39 @@
         );
     }
 
+    // what an opened filter works out before its checks
+    function drawSetup() {
+        var box = document.getElementById('setup');
+        box.replaceChildren();
+        if (form.setup) {
+            var field = el('textarea', { class: 'form-control rules', id: 'setup-rules', dir: 'ltr', spellcheck: 'false', rows: String(Math.min(12, form.setup.split('\n').length + 1)), value: form.setup, oninput: function () {
+                form.setup = field.value;
+                update();
+            } });
+            box.append(el('div', { class: 'form-group' }, el('label', { for: 'setup-rules' }, t('make-setup')), field));
+        }
+    }
+
     function start() {
+        drawSetup();
         drawGroup(form, document.getElementById('form'), null, null);
         drawThen();
         update();
     }
 
     var templates = document.getElementById('template');
-    Object.keys(rf.data.templates).forEach(function (name) {
-        templates.append(el('option', { value: name }, t('template-' + name)));
-    });
-    templates.addEventListener('change', function () {
-        var picked = rf.data.templates[templates.value];
-        form = picked ? JSON.parse(JSON.stringify({ match: picked.match, items: picked.items })) : { match: 'all', items: [] };
-        then = Object.assign({ by: ['user'], times: 3, seconds: 60 }, picked && picked.then ? JSON.parse(JSON.stringify(picked.then)) : {});
-        document.getElementById('name').value = picked ? t('template-' + templates.value) : '';
-        start();
-    });
+    if (templates) {
+        Object.keys(rf.data.templates).forEach(function (name) {
+            templates.append(el('option', { value: name }, t('template-' + name)));
+        });
+        templates.addEventListener('change', function () {
+            var picked = rf.data.templates[templates.value];
+            form = picked ? JSON.parse(JSON.stringify({ match: picked.match, items: picked.items })) : { match: 'all', items: [] };
+            then = Object.assign({ by: ['user'], times: 3, seconds: 60 }, picked && picked.then ? JSON.parse(JSON.stringify(picked.then)) : {});
+            document.getElementById('name').value = picked ? t('template-' + templates.value) : '';
+            start();
+        });
+    }
     document.getElementById('name').addEventListener('input', update);
     document.getElementById('form').classList.add('group');
     start();

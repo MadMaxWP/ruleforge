@@ -239,7 +239,7 @@
             answer.warnings.forEach(function (warning) {
                 status.append(el('p', { class: 'text-warning' }, rich(warning)));
             });
-            meaning.append(el('strong', {}, t('pieces-explain')), lines(answer.explain));
+            meaning.append(el('strong', { class: 'title' }, t('pieces-explain')), lines(answer.explain));
             if (answer.example !== null) {
                 meaning.append(el('p', {}, t('pieces-example') + ' ', el('code', { dir: 'auto' }, answer.example)));
             }
@@ -339,7 +339,7 @@
             changed(true);
         });
 
-        var ready = select([['', t('pieces-choose')]].concat(Object.keys(READY).map(function (name) { return [name, t('ready-' + name)]; })), '', function (name) {
+        var ready = select([['', t('pieces-ready')]].concat(Object.keys(READY).map(function (name) { return [name, t('ready-' + name)]; })), '', function (name) {
             if (name) {
                 state.pieces.push({ kind: 'own', value: READY[name], times: 'one' });
                 ready.value = '';
@@ -350,23 +350,23 @@
 
         box.replaceChildren(
             el('div', { class: 'maker' },
-                el('strong', {}, t('pieces-title')),
+                el('strong', { class: 'title' }, t('pieces-title')),
                 blocks,
                 el('div', { class: 'row' },
-                    el('div', { class: 'col-sm-6 form-group' }, el('button', { type: 'button', class: 'btn btn-success btn-block', onclick: function () {
+                    el('div', { class: 'col-sm-6 form-group' }, el('button', { type: 'button', class: 'btn btn-default btn-block', onclick: function () {
                         state.pieces.push({ kind: 'text', value: '', times: 'one' });
                         draw();
                         blocks.lastChild.querySelector('input').focus();
                     } }, '+ ' + t('pieces-add'))),
-                    el('div', { class: 'col-sm-6 form-group ready' }, el('span', {}, t('pieces-ready')), ready)
+                    el('div', { class: 'col-sm-6 form-group' }, ready)
                 ),
                 el('div', { class: 'form-group anchors' }, check('start', t('pieces-start')), check('end', t('pieces-end')), check('word', t('pieces-word'))),
                 options.full ? el('div', { class: 'form-group' }, check('ignore', t('pieces-case'))) : null,
-                el('div', { class: 'form-group' }, el('strong', {}, t('pieces-pattern')), field),
+                el('div', { class: 'form-group' }, el('strong', { class: 'title' }, t('pieces-pattern')), field),
                 status,
                 meaning,
                 el('div', { class: 'form-group' },
-                    el('strong', {}, t('pieces-try')),
+                    el('strong', { class: 'title' }, t('pieces-try')),
                     el('textarea', { class: 'form-control', rows: '3', placeholder: t('pieces-try-placeholder'), 'aria-label': t('pieces-try'), oninput: function (event) {
                         sample = event.target.value;
                         refresh();

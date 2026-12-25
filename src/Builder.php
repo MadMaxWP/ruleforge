@@ -30,6 +30,7 @@ class Builder
             'page' => [
                 'page_namespace' => ['kind' => 'choice', 'choices' => 'namespace', 'values' => [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 14, 15, 118, 119, 828, 829]],
                 'page_prefixedtitle' => $text,
+                'page_title' => $text,
                 'page_new' => ['kind' => 'yesno'],
                 'page_age' => $time,
                 'page_last_edit_age' => $time,
@@ -51,10 +52,14 @@ class Builder
                 'file_size' => $number,
                 'action' => ['kind' => 'choice', 'choices' => 'action', 'values' => Catalog::ACTIONS],
             ],
+            // for what the form can't say
+            'code' => [
+                'code' => ['kind' => 'code'],
+            ],
         ];
     }
 
-    private static function subject(string $name): ?array
+    public static function subject(string $name): ?array
     {
         foreach (self::subjects() as $group) {
             if (isset($group[$name])) {
@@ -72,10 +77,14 @@ class Builder
         if ($rules === '') {
             return ['rules' => '', 'empty' => $empty];
         }
+        $setup = is_string($form['setup'] ?? null) ? rtrim(trim($form['setup']), ';') : '';
+        if ($setup !== '') {
+            $rules = "$setup;\n$rules";
+        }
         $filter = new Filter($rules);
-        // things about an edit only make sense for edits
+        // things about an edit only make sense for edits. a filter that was opened stays as it was
         $needs = [];
-        foreach (array_keys($filter->variables()) as $name) {
+        foreach (empty($form['opened']) && $setup === '' ? array_keys($filter->variables()) : [] as $name) {
             $has = Catalog::variable($name)['actions'];
             $needs = $has ? ($needs ? array_intersect($needs, $has) : $has) : $needs;
         }
@@ -84,7 +93,20 @@ class Builder
             $or = $filter->condition()->type === 'logic' && $filter->condition()->op !== '&';
             $rules = "$action & " . ($or ? "($rules)" : $rules);
         }
-        return ['rules' => Formatter::run(Optimizer::run($rules)['code']), 'empty' => $empty];
+        return ['rules' => self::rename(Formatter::run(Optimizer::run($rules)['code'])), 'empty' => $empty];
+    }
+
+    /** old names become the current ones, also when one of ours gets old */
+    private static function rename(string $rules): string
+    {
+        $edits = [];
+        foreach ((new Filter($rules))->nodes() as $node) {
+            $new = $node->type === 'atom' && $node->isVar() ? Catalog::deprecated()[$node->name()] ?? null : null;
+            if ($new) {
+                $edits[] = [$node->innerStart, $node->innerEnd, $new];
+            }
+        }
+        return Lint::apply($rules, $edits);
     }
 
     private static function group(array $form, int &$empty, int $depth): string
@@ -93,7 +115,7 @@ class Builder
             return '';
         }
         $parts = [];
-        foreach (array_slice((array)($form['items'] ?? []), 0, 60) as $item) {
+        foreach (array_slice((array)($form['items'] ?? []), 0, 300) as $item) {
             if (!is_array($item)) {
                 continue;
             }
@@ -115,7 +137,7 @@ class Builder
         return $depth && count($parts) > 1 ? "($rules)" : $rules;
     }
 
-    private static function check(array $item): string
+    public static function check(array $item): string
     {
         $name = (string)($item['subject'] ?? '');
         $subject = self::subject($name);
@@ -125,11 +147,16 @@ class Builder
             return '';
         }
         switch ($subject['kind']) {
+            case 'code':
+                $code = is_string($value) ? trim($value) : '';
+                return $code === '' ? '' : (preg_match('~^\(.*\)$|^[\w.]+$~s', $code) && self::whole($code) ? $code : "($code)");
             case 'yesno':
                 $check = ['page_new' => 'page_id == 0', 'page_first' => 'page_first_contributor == user_name', 'user_mobile' => 'user_mobile'][$name];
-                return $op === 'no' ? "!($check)" : ($name === 'user_mobile' ? "$check == true" : $check);
+                return $op === 'no' ? "!($check)" : $check;
             case 'choice':
-                $picked = array_values(array_intersect($subject['values'], array_map(static fn ($v) => is_numeric($v) ? (int)$v : $v, (array)$value)));
+                $picked = array_map(static fn ($v) => is_numeric($v) ? (int)$v : $v, array_values((array)$value));
+                // a wiki can have namespaces of its own
+                $picked = array_filter($picked, static fn ($v) => $name === 'page_namespace' ? is_int($v) : in_array($v, $subject['values'], true));
                 if (!$picked) {
                     return '';
                 }
@@ -141,8 +168,9 @@ class Builder
                 if (!$groups) {
                     return '';
                 }
-                $check = implode(' | ', array_map(static fn ($group) => Tokenizer::quote($group) . " in $name", $groups));
-                return $op === 'not' ? "!($check)" : "($check)";
+                $list = implode(', ', array_map(Tokenizer::quote(...), $groups));
+                $check = count($groups) === 1 ? "$list in $name" : "contains_any($name, $list)";
+                return $op === 'not' ? "!($check)" : $check;
             case 'ip':
                 $ranges = array_filter(self::words($value), static fn ($range) => Ip::range($range) !== null);
                 if (!$ranges) {
@@ -162,7 +190,11 @@ class Builder
                     return '';
                 }
                 $size = abs((int)$value);
-                return $op === 'shrank' ? "edit_delta < -$size" : "edit_delta > $size";
+                return match ($op) {
+                    'shrank' => "edit_delta < -$size",
+                    'under' => 'edit_delta < ' . (int)$value,
+                    default => "edit_delta > $size",
+                };
             case 'pattern':
                 if (!is_string($value) || trim($value) === '') {
                     return '';
@@ -218,9 +250,10 @@ class Builder
         if (!$words) {
             return '';
         }
-        if ($op === 'is') {
-            $checks = array_map(static fn ($word) => "$text == " . Tokenizer::quote($word), $words);
-            return '(' . implode(' | ', $checks) . ')';
+        if ($op === 'is' || $op === 'isnot') {
+            $list = implode(', ', array_map(Tokenizer::quote(...), $words));
+            $check = count($words) === 1 ? "$text == $list" : "equals_to_any($text, $list)";
+            return $op === 'is' ? $check : "!($check)";
         }
         if ($op === 'starts' || $op === 'ends') {
             $any = implode('|', array_map(static fn ($word) => preg_quote($word), $words));
@@ -234,6 +267,13 @@ class Builder
             return "$check & !(" . $find(str_replace('added_lines', 'removed_lines', $text)) . ')';
         }
         return $op === 'none' ? "!($check)" : $check;
+    }
+
+    /** the brackets around it belong together, or it needs none */
+    private static function whole(string $code): bool
+    {
+        $root = (new Filter($code))->root;
+        return $root && ($root->brackets > 0 || $root->type === 'atom');
     }
 
     /** one per line. @return string[] */

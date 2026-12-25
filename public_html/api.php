@@ -45,7 +45,7 @@ try {
         reply([
             'rules' => $built['rules'],
             'empty' => $built['empty'],
-            'explain' => ['lines' => patterns($words['lines'])] + $words,
+            'explain' => ['lines' => patterns($words['lines']), 'setup' => patterns($words['setup'])] + $words,
             'problems' => Lint::check($built['rules']),
             'import' => Builder::import($built['rules'], $text('name') !== '' ? $text('name') : I18n::t('make-name-placeholder'), '', is_array($input['then'] ?? null) ? $input['then'] : []),
         ]);
@@ -124,7 +124,7 @@ try {
             reply(['rules' => Formatter::run($rules)]);
         case 'explain':
             $words = Explain::run($rules);
-            reply(['lines' => patterns($words['lines'])] + $words);
+            reply(['lines' => patterns($words['lines']), 'setup' => patterns($words['setup'])] + $words);
     }
     reply(['error' => 'action has to be check, fix, optimize, format, explain, regex or build'], 400);
 } catch (WikiError $error) {

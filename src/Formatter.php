@@ -132,6 +132,9 @@ class Formatter
     private function inline(Node $node, bool $brackets = true): string
     {
         $kids = $node->children;
+        if ($node->type === 'logic') {
+            array_walk($kids, self::bare(...));
+        }
         $in = fn (?Node $child) => $child ? $this->inline($child) : '';
         $text = match ($node->type) {
             'atom' => $this->atom($node),
