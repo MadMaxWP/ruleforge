@@ -29,7 +29,7 @@ class Scan
                 continue;
             }
             $code = $filter['pattern'];
-            $problems = Lint::check($code);
+            $problems = Lint::check($code, (bool)($filter['enabled'] ?? true));
             $row = [
                 'wiki' => $wiki->host,
                 'id' => $filter['id'],

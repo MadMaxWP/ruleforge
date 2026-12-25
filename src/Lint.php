@@ -16,10 +16,14 @@ class Lint
     /** @var array[] */
     private array $problems = [];
 
+    /** a wiki doesn't save unknown variables, so for a saved filter it's us who don't know them */
+    private bool $saved = false;
+
     /** @return array[] every problem has level, text, line, column, start, end and maybe a fix */
-    public static function check(string $code): array
+    public static function check(string $code, bool $saved = false): array
     {
         $lint = new self();
+        $lint->saved = $saved;
         $lint->code = $code;
         try {
             $lint->filter = new Filter($code);
@@ -186,7 +190,10 @@ class Lint
         }
         if ($node->isVar() && $node->type === 'atom') {
             $name = $node->name();
-            if (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name)) {
+            if (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name) && $this->saved) {
+                $this->add('hint', 'hint-unknown-variable', [$node->token->value], $node->innerStart, $node->innerEnd);
+                $known[$name] = true;
+            } elseif (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name)) {
                 $close = Catalog::closest($name, [...array_keys(Catalog::variables()), ...array_keys($known), 'true', 'false', 'null']);
                 $this->add('error', $close ? 'error-unknown-variable-close' : 'error-unknown-variable', [$node->token->value, $close ?? ''], $node->innerStart, $node->innerEnd, $close ? [[$node->innerStart, $node->innerEnd, $close]] : null);
                 $known[$name] = true;

@@ -49,7 +49,7 @@ if ($code !== '' && $do === 'all') {
 }
 
 $data['code'] = $code;
-$data['problems'] = $code === '' ? null : Lint::check($code);
+$data['problems'] = $code === '' ? null : Lint::check($code, (bool)($data['loaded']['enabled'] ?? false));
 $data['light'] = null;
 $data['readable'] = false;
 if ($code !== '') {
