@@ -52,6 +52,7 @@ class Lint
             $lint->regex($node);
         }
         $lint->repeated();
+        $lint->zeros();
         $lint->heavyFirst();
         return $lint->sorted();
     }
@@ -530,6 +531,23 @@ class Lint
         if ($node->op === 'rlike' && $part->isString() && Regex::plain($regex)) {
             $text = $node->children[0]->source($this->code);
             $this->add('hint', 'hint-regex-plain', [], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, "$text contains " . $part->source($this->code)]]);
+        }
+    }
+
+    /** !(count(a) == count(b)) also throws out edits that have none of both */
+    private function zeros(): void
+    {
+        $counts = static fn (Node $node) => $node->type === 'call' && in_array($node->op, ['count', 'rcount', 'ircount'], true);
+        foreach ($this->filter->nodes() as $node) {
+            if ($node->type !== 'not') {
+                continue;
+            }
+            $inside = $node->children[0];
+            foreach ($inside->type === 'logic' && $inside->op === '|' ? $inside->chain() : [$inside] as $part) {
+                if ($part->type === 'compare' && in_array($part->op, ['=', '==', '===', '<=', '>='], true) && $counts($part->children[0]) && $counts($part->children[1])) {
+                    $this->add('hint', 'hint-both-zero', [], $part->start, $part->end);
+                }
+            }
         }
     }
 

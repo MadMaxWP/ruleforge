@@ -27,4 +27,35 @@ class Load
         $filter['pattern'] = str_replace("\r\n", "\n", $filter['pattern']);
         return [$from, $filter];
     }
+
+    /**
+     * the filter some rules came from, so it isn't forgotten while they are edited
+     *
+     * @param string $source like en.wikipedia.org/79
+     * @return array{host: string, id: int, url: string, filter: ?array, changed: bool}|null
+     */
+    public static function source(string $source, string $code): ?array
+    {
+        if (!preg_match('~^([a-z0-9.-]+)/(\d{1,9})$~', $source, $m)) {
+            return null;
+        }
+        try {
+            $wiki = Wiki::find($m[1]);
+        } catch (WikiError) {
+            return null;
+        }
+        try {
+            $filter = self::filter($wiki->host, $m[2])[1];
+        } catch (WikiError) {
+            // the wiki can be busy, the number is still right
+            $filter = null;
+        }
+        return [
+            'host' => $wiki->host,
+            'id' => (int)$m[2],
+            'url' => $wiki->url("Special:AbuseFilter/$m[2]"),
+            'filter' => $filter,
+            'changed' => $filter && trim($filter['pattern']) !== trim($code),
+        ];
+    }
 }

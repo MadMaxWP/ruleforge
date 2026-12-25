@@ -6,6 +6,10 @@ use Ruleforge\{Diff, Filter, Formatter, I18n, Load, Move, SyntaxError, Wiki, Wik
 
 $sides = [];
 $messages = [];
+// "compare with the wiki" sends the rules and where they came from
+if (field('source') !== '' && field('rules') !== '' && ($source = Load::source(field('source'), field('rules')))) {
+    $_POST = ['wikia' => $source['host'], 'ida' => (string)$source['id'], 'rulesb' => field('rules')];
+}
 foreach (['a', 'b'] as $side) {
     $sides[$side] = ['wiki' => field("wiki$side"), 'id' => field("id$side"), 'rules' => field("rules$side")];
     if ($sides[$side]['id'] !== '' && $sides[$side]['rules'] === '') {

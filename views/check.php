@@ -11,21 +11,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <hr>
 <?php loader('check.php', $wiki, $id) ?>
 
-<?php if ($loaded) : ?>
-<p>
-    <a href="<?= e($from->url('Special:AbuseFilter/' . $loaded['id'])) ?>"><?= I18n::h('check-loaded', $loaded['id'], $from->host, $loaded['description'] ?? '') ?></a>
-    <span class="text-muted">
-<?php if (isset($loaded['hits'])) : ?>
-        &middot; <?= I18n::h('check-hits', number_format($loaded['hits'])) ?><?= $last ? ' &middot; ' . I18n::h('check-last-hit', substr($last, 0, 10)) : '' ?>
-<?php endif ?>
-<?php if (!($loaded['enabled'] ?? true)) : ?>
-        &middot; <?= I18n::h('check-disabled') ?>
-<?php endif ?>
-    </span>
-</p>
-<?php endif ?>
-
+<?php source($source, $last) ?>
 <form action="check.php" method="post" id="check">
+<?php keep($source) ?>
     <div class="form-group">
         <label for="rules"><?= I18n::h('rules') ?></label>
         <textarea class="form-control rules" id="rules" name="rules" rows="<?= min(22, max(8, substr_count($code, "\n") + 2)) ?>" dir="ltr" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="<?= I18n::h('rules-placeholder') ?>"><?= e($code) ?></textarea>
@@ -37,6 +25,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
         <button type="submit" class="btn btn-default" name="do" value="tidy" title="<?= I18n::h('tidy-note') ?>"><?= I18n::h('tidy') ?></button>
         <button type="submit" class="btn btn-default" formaction="make.php"><?= I18n::h('to-make') ?></button>
         <button type="submit" class="btn btn-default" formaction="test.php"><?= I18n::h('to-test') ?></button>
+<?php endif ?>
+<?php if ($source && $source['changed']) : ?>
+        <button type="submit" class="btn btn-default" formaction="compare.php"><?= I18n::h('source-compare') ?></button>
 <?php endif ?>
         <button type="button" class="btn btn-default copy" data-copy="rules"><?= I18n::h('copy') ?></button>
     </p>

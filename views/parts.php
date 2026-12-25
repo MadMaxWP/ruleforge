@@ -27,6 +27,40 @@ function loader(string $action, string $wiki, string $id): void
     <?php
 }
 
+/** which filter the rules came from. @param ?array $source from Load::source() */
+function source(?array $source, ?string $last = null): void
+{
+    if (!$source) {
+        return;
+    }
+    $filter = $source['filter'];
+    $more = [];
+    if (isset($filter['hits'])) {
+        $more[] = I18n::h('check-hits', number_format($filter['hits']));
+    }
+    if ($last) {
+        $more[] = I18n::h('check-last-hit', substr($last, 0, 10));
+    }
+    if (!($filter['enabled'] ?? true)) {
+        $more[] = I18n::h('check-disabled');
+    }
+    if ($source['changed']) {
+        $more[] = I18n::h('source-changed');
+    }
+    $text = trim(I18n::t('check-loaded', $source['id'], $source['host'], $filter['description'] ?? ''), ': ');
+    echo '<p id="source"><a href="' . e($source['url']) . '">' . I18n::html($text) . '</a>'
+        . ($more ? ' <span class="text-muted">&middot; ' . implode(' &middot; ', $more) . '</span>' : '')
+        . ' &middot; <a href="?">' . I18n::h('source-clear') . "</a></p>\n";
+}
+
+/** goes into every form that sends the rules on */
+function keep(?array $source): void
+{
+    if ($source) {
+        echo '<input type="hidden" name="source" value="' . e("$source[host]/$source[id]") . "\">\n";
+    }
+}
+
 function alert(string $kind, string $html): void
 {
     echo "<div class=\"alert alert-$kind\">$html</div>\n";

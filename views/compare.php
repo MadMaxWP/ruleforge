@@ -15,7 +15,7 @@ require_once __DIR__ . '/parts.php';
                 <div class="row">
                     <div class="form-group col-xs-7">
                         <label for="wiki<?= $side ?>"><?= I18n::h('wiki') ?></label>
-                        <input type="text" class="form-control" id="wiki<?= $side ?>" name="wiki<?= $side ?>" value="<?= e($sides[$side]['wiki']) ?>" placeholder="enwiki" autocapitalize="off" autocorrect="off" spellcheck="false">
+                        <input type="text" class="form-control clears" id="wiki<?= $side ?>" name="wiki<?= $side ?>" value="<?= e($sides[$side]['wiki']) ?>" data-clears="rules<?= $side ?>" data-with="id<?= $side ?>" placeholder="enwiki" autocapitalize="off" autocorrect="off" spellcheck="false">
                     </div>
                     <div class="form-group col-xs-5">
                         <label for="id<?= $side ?>"><?= I18n::h('filter-number') ?></label>

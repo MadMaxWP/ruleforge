@@ -200,6 +200,12 @@ foreach (Ruleforge\Catalog::variables() as $name => $variable) {
     same(false, str_contains(Explain::variable($name), '(var-'), "text for $name");
 }
 
+// an exception that is also true without any reference
+$zero = static fn ($code) => in_array('hint-both-zero', array_column(Lint::check($code), 'key'), true);
+same(true, $zero('!(count("<ref>", removed_lines) == rcount("<ref name", added_lines))'), 'both zero');
+same(false, $zero('!(count("<ref>", added_lines) > 0 & count("<ref>", removed_lines) == count("<ref>", added_lines))'), 'both zero with a guard');
+same(false, $zero('count("<ref>", removed_lines) > count("<ref>", added_lines)'), 'more than');
+
 // translations use the same $1, $2 and have no unknown keys
 $english = json_decode(file_get_contents(__DIR__ . '/../i18n/en.json'), true);
 foreach (array_diff(I18n::languages(), ['en']) as $language) {

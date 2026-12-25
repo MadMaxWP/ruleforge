@@ -52,7 +52,7 @@ class Wiki
     /** number of a filter from "79", "global-79" or a link to it */
     public static function filterId(string $text): int
     {
-$text = preg_replace('~[?#].*$|/item/.*$~', '', trim($text));
+        $text = preg_replace('~[?#].*$|/item/.*$~', '', trim($text));
         return preg_match('~(\d+)\D*$~', $text, $m) ? (int)$m[1] : 0;
     }
 

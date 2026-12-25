@@ -30,8 +30,10 @@ $tree = function (array $parts) use (&$tree): void {
 <h1><?= I18n::h('nav-test') ?></h1>
 <hr>
 <?php $code === '' && loader('test.php', $wiki, $id) ?>
+<?php source($source) ?>
 <form action="test.php#result" method="post" id="test">
     <input type="hidden" name="run" value="1">
+<?php keep($source) ?>
     <div class="form-group">
         <label for="rules"><?= I18n::h('rules') ?></label>
         <textarea class="form-control rules" id="rules" name="rules" rows="<?= min(16, max(5, substr_count($code, "\n") + 2)) ?>" dir="ltr" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="<?= I18n::h('rules-placeholder') ?>" required><?= e($code) ?></textarea>

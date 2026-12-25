@@ -20,6 +20,7 @@ require __DIR__ . '/data.php';
 <?php loader('make.php', $wiki, $id) ?>
 </details>
 <?php endif ?>
+<?php source($source) ?>
 <?php if ($form && $form['notes']) : alert('warning', I18n::h('make-notes-lost')); endif ?>
 
 <h2><?= I18n::h('make-when') ?></h2>
@@ -46,6 +47,7 @@ require __DIR__ . '/data.php';
             </div>
             <form method="post" action="check.php" class="buttons">
                 <input type="hidden" name="rules" id="rules">
+                <?php keep($source) ?>
                 <button type="submit" class="btn btn-default"><?= I18n::h('make-check') ?></button>
                 <button type="submit" class="btn btn-default" formaction="test.php"><?= I18n::h('make-test') ?></button>
             </form>

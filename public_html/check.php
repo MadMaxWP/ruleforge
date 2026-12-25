@@ -2,18 +2,19 @@
 
 require __DIR__ . '/../bootstrap.php';
 
-use Ruleforge\{Filter, Formatter, I18n, Lint, Load, Optimizer, Repair, SyntaxError, WikiError};
+use Ruleforge\{Filter, Formatter, I18n, Lint, Load, Optimizer, Repair, SyntaxError, Wiki, WikiError};
 
 $code = field('rules');
 $wiki = field('wiki');
 $id = field('id');
-$data = ['wiki' => $wiki, 'id' => $id, 'loaded' => null, 'message' => null];
+$source = field('source');
+$data = ['wiki' => $wiki, 'id' => $id, 'last' => null, 'message' => null];
 
 if ($code === '' && $id !== '') {
     try {
         [$from, $loaded] = Load::filter($wiki, $id);
         $code = $loaded['pattern'];
-        $data = ['wiki' => $from->host, 'id' => (string)$loaded['id'], 'loaded' => $loaded, 'last' => $from->lastHit((int)$loaded['id']), 'from' => $from] + $data;
+        $source = "$from->host/$loaded[id]";
     } catch (WikiError $error) {
         $data['message'] = ['danger', I18n::html($error->getMessage())];
     }
@@ -55,7 +56,12 @@ if ($code !== '' && $do === 'all') {
 
 $data['code'] = $code;
 $data['before'] = $code === $old ? null : $old;
-$data['problems'] = $code === '' ? null : Lint::check($code, (bool)($data['loaded']['enabled'] ?? false));
+$data['source'] = $code === '' ? null : Load::source($source, $code);
+if ($data['source']) {
+    $data['last'] = (new Wiki($data['source']['host']))->lastHit($data['source']['id']);
+    $data = ['wiki' => $data['source']['host'], 'id' => (string)$data['source']['id']] + $data;
+}
+$data['problems'] = $code === '' ? null : Lint::check($code, (bool)($data['source']['filter']['enabled'] ?? false));
 $data['light'] = null;
 $data['readable'] = false;
 if ($code !== '') {

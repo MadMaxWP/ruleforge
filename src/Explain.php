@@ -174,7 +174,7 @@ class Explain
             if (is_int($value) && $value === 0 && in_array($this->filter->type($left), ['int'], true) && $left->type === 'call') {
                 return I18n::t($equal ? 'explain-is-zero' : 'explain-is-not-zero', $this->thing($left));
             }
-            return I18n::t("explain-equal-$yes", $this->thing($left), $this->thing($right));
+            return I18n::t(($left->type === 'call' && $right->type === 'call' ? 'explain-same-' : 'explain-equal-') . $yes, $this->thing($left), $this->thing($right));
         }
 
         $words = ['<' => 'less', '>' => 'more', '<=' => 'at-most', '>=' => 'at-least'][$op];
@@ -191,7 +191,9 @@ class Explain
             }
             return I18n::t("explain-$words", $this->thing($left), is_int($value) ? number_format($value) : (string)$value);
         }
-        return I18n::t("explain-$words", $this->thing($left), $this->thing($right));
+        // "is ... or less" is hard to read after something long
+        $long = $right->type === 'call' && str_starts_with($words, 'at-') ? '-of' : '';
+        return I18n::t("explain-$words$long", $this->thing($left), $this->thing($right));
     }
 
     private function keyword(Node $node, bool $not): string

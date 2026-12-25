@@ -6,6 +6,7 @@ use Ruleforge\{Filter, I18n, Load, SyntaxError, Tester, Wiki, WikiError};
 
 $code = field('rules');
 $wiki = field('wiki');
+$source = field('source');
 $on = in_array(field('on'), ['own', 'edit', 'recent'], true) ? field('on') : 'own';
 $data = [
     'on' => $on, 'wiki' => $wiki, 'id' => field('id'), 'message' => null, 'one' => null, 'many' => null, 'edit' => null,
@@ -24,7 +25,7 @@ try {
     if ($code === '' && $data['id'] !== '') {
         [$from, $loaded] = Load::filter($wiki, $data['id']);
         $code = $loaded['pattern'];
-        $data['wiki'] = $from->host;
+        $source = "$from->host/$loaded[id]";
     } elseif ($code !== '' && field('run') !== '') {
         if (!(new Filter($code))->root) {
             throw new WikiError(I18n::t('error-empty'));
@@ -86,4 +87,8 @@ try {
 }
 
 $data['code'] = $code;
+$data['source'] = $code === '' ? null : Load::source($source, $code);
+if ($data['source'] && $data['wiki'] === '' || field('run') === '' && $data['source']) {
+    $data['wiki'] = $data['source']['host'];
+}
 page('test', I18n::t('nav-test'), $data);

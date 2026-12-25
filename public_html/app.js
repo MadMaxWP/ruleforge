@@ -51,10 +51,32 @@
         area.scrollIntoView({ block: 'center' });
     }
 
-    // a new filter number replaces what was in the box
+    // another wiki or filter number replaces what was in the box
     document.querySelectorAll('.clears').forEach(function (input) {
         input.addEventListener('change', function () {
-            document.getElementById(input.dataset.clears).value = '';
+            if (!input.dataset.with || document.getElementById(input.dataset.with).value) {
+                document.getElementById(input.dataset.clears).value = '';
+            }
+        });
+    });
+
+    // another language keeps what is on the page
+    document.querySelectorAll('.navbar-tools a[lang]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+            var boxes = document.querySelectorAll('form[method="post"] [name^="rules"]');
+            var filled = Array.prototype.filter.call(boxes, function (box) {
+                return box.value;
+            })[0];
+            if (!filled) {
+                return;
+            }
+            event.preventDefault();
+            var form = filled.form;
+            if (form.elements.run && !document.getElementById('result').children.length) {
+                form.elements.run.disabled = true;
+            }
+            form.action = location.pathname + '?uselang=' + link.lang;
+            form.submit();
         });
     });
 
