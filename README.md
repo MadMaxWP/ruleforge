@@ -2,7 +2,7 @@
 
 Make, check and test MediaWiki abuse filters: https://ruleforge.toolforge.org/
 
-* **Make**: fill in a form and get the rules, with the text for `Special:AbuseFilter/import`.
+* **Make**: fill in a form and get the rules, with the text for `Special:AbuseFilter/import`. Existing filters can be opened in it.
 * **Check**: find mistakes and old variables, fix them, make a filter lighter, read it in plain words.
 * **Test**: run a filter on your own text, on one edit or on the latest edits of a wiki.
 * **Scan**: check every public filter of up to five wikis, with CSV and wikitext export.
@@ -18,11 +18,16 @@ public_html/   pages, scripts and styles
 src/           parser, checks, optimizer, explanations, form, tests on edits, wiki api
 views/         templates
 data/          variables, form templates, look-alike letters
+bin/           weekly update
 i18n/          texts
 tests/         run with php tests/run.php
 ```
 
-A new or renamed variable goes in `data/variables.json`, its text in `i18n/en.json`.
+## New variables
+
+GitHub runs `bin/update.php` every Monday. It reads the code of AbuseFilter and the extensions that add variables to it, updates `data/` and deploys when something changed. Nothing to do by hand.
+
+For a new variable it guesses the type and how heavy it is from the name, so have a look at that commit. When a function was added, changed or removed, the run fails and GitHub sends a mail, because that needs a change in `src/Evaluator.php`.
 
 ## Setup
 
