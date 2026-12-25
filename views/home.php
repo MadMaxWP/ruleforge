@@ -4,15 +4,20 @@ use Ruleforge\I18n;
 
 require_once __DIR__ . '/parts.php';
 ?>
-<h1 class="hero"><img src="icon.svg" alt="" width="56" height="56"> ruleforge</h1>
-<p class="lead"><?= I18n::h('tagline') ?></p>
-<div class="list-group">
-<?php foreach (['make', 'check', 'test', 'scan', 'regex', 'compare', 'reference'] as $item) : ?>
-    <a class="list-group-item" href="<?= $item ?>.php">
-        <h2 class="list-group-item-heading"><?= I18n::h("nav-$item") ?></h2>
-        <p class="list-group-item-text"><?= I18n::h("home-$item") ?></p>
-    </a>
-<?php endforeach ?>
+<h1>ruleforge</h1>
+<p><?= I18n::h('tagline') ?></p>
+<hr>
+<div class="panel panel-default">
+    <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('home-quick') ?></h2></div>
+    <div class="panel-body"><?php loader('check.php', '', '') ?></div>
 </div>
-<h2><?= I18n::h('home-quick') ?></h2>
-<?php loader('check.php', '', '') ?>
+<div class="panel panel-default">
+    <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('home-tools') ?></h2></div>
+    <table class="table">
+        <tbody>
+<?php foreach (['make', 'check', 'test', 'scan', 'regex', 'compare', 'reference'] as $item) : ?>
+            <tr><th scope="row"><a href="<?= $item ?>.php"><?= I18n::h("nav-$item") ?></a></th><td><?= I18n::h("home-$item") ?></td></tr>
+<?php endforeach ?>
+        </tbody>
+    </table>
+</div>

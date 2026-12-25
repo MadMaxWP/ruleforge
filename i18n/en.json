@@ -21,6 +21,7 @@
 	"home-regex": "Build a search pattern (regex) from blocks and see what it matches.",
 	"home-compare": "See what changed between two filters, or what to look at before copying one to another wiki.",
 	"home-reference": "Every variable and function, with what it does and how heavy it is.",
+	"home-tools": "Tools",
 	"home-quick": "Check a filter that is already on a wiki",
 	"footer-by": "Brought to you by $1",
 	"footer-source": "View source",

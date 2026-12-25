@@ -8,6 +8,7 @@ require_once __DIR__ . '/parts.php';
 $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 ?>
 <h1><?= I18n::h('nav-scan') ?></h1>
+<hr>
 <form action="scan.php" method="get" class="busy">
     <div class="form-group">
         <label for="wikis"><?= I18n::h('scan-wikis') ?></label>

@@ -60,7 +60,7 @@
         items.forEach(function (item) {
             var line = el('li', {});
             if (item.label) {
-                line.append(el('span', { class: 'label label-default label-' + item.label }, t('label-' + item.label)), ' ');
+                line.append(el('span', { class: 'label label-default' }, t('label-' + item.label)), ' ');
             }
             line.append(rich(item.text));
             if (item.pattern && item.pattern.length) {
@@ -349,7 +349,7 @@
         }, t('pieces-ready'));
 
         box.replaceChildren(
-            el('div', { class: 'maker' },
+            el('div', { class: options.full ? 'maker' : 'maker well well-sm' },
                 el('strong', { class: 'title' }, t('pieces-title')),
                 blocks,
                 el('div', { class: 'row' },

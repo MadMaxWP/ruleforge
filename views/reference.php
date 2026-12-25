@@ -19,6 +19,7 @@ $signs = [
 ];
 ?>
 <h1><?= I18n::h('nav-reference') ?></h1>
+<hr>
 <div class="form-group">
     <label for="search"><?= I18n::h('reference-search') ?></label>
     <input type="search" class="form-control" id="search" autocapitalize="off" autocorrect="off" spellcheck="false">

@@ -16,9 +16,9 @@ $languages = I18n::languages();
     <meta name="description" content="<?= I18n::h('tagline') ?>">
     <script src="theme.js"></script>
     <link rel="stylesheet" href="<?= $static ?>/twitter-bootstrap/3.3.7/css/bootstrap.min.css">
+    <link rel="stylesheet" href="<?= $static ?>/twitter-bootstrap/3.2.0/css/bootstrap-theme.min.css">
     <link rel="stylesheet" href="style.css">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
-    <meta name="theme-color" content="#23527c">
 </head>
 <body>
     <nav class="navbar navbar-default navbar-static-top">
@@ -28,16 +28,15 @@ $languages = I18n::languages();
                     <span class="sr-only"><?= I18n::h('menu') ?></span>
                     <span class="icon-bar"></span><span class="icon-bar"></span><span class="icon-bar"></span>
                 </button>
-                <button type="button" class="btn btn-default navbar-btn theme-button visible-xs-inline-block" title="<?= I18n::h('theme') ?>" aria-label="<?= I18n::h('theme') ?>">&#9681;</button>
-                <a class="navbar-brand" href="./"><img src="icon.svg" alt="" width="28" height="28"> ruleforge</a>
+                <a class="navbar-brand" href="./"><svg viewBox="0 0 32 32" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M4 2h24l-9 11v5h-6v-5zM1 21h28v4h-7v2l3 3H9l3-3v-2C6 25 2 24 1 21z"/></svg> ruleforge</a>
             </div>
+            <button type="button" class="btn btn-default navbar-btn theme-button" title="<?= I18n::h('theme') ?>" aria-label="<?= I18n::h('theme') ?>"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zm0 14V2a6 6 0 0 1 0 12z"/></svg></button>
             <div class="collapse navbar-collapse" id="menu">
                 <ul class="nav navbar-nav">
 <?php foreach ($menu as $item) : ?>
                     <li<?= $name === $item ? ' class="active"' : '' ?>><a href="<?= $item ?>.php"><?= I18n::h("nav-$item") ?></a></li>
 <?php endforeach ?>
                 </ul>
-                <button type="button" class="btn btn-default navbar-btn navbar-right theme-button hidden-xs" title="<?= I18n::h('theme') ?>" aria-label="<?= I18n::h('theme') ?>">&#9681;</button>
             </div>
         </div>
     </nav>

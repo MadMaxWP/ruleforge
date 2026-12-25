@@ -12,7 +12,7 @@ $tree = function (array $parts) use (&$tree): void {
     echo '<ul class="results">';
     foreach ($parts as $part) {
         $class = $part['result'] === null ? 'skipped' : ($part['result'] ? 'true' : 'false');
-        echo "<li class=\"$class\"><span class=\"result\">" . I18n::h("test-$class") . '</span> ';
+        echo '<li><span class="label label-' . ['true' => 'success', 'false' => 'danger', 'skipped' => 'default'][$class] . '">' . I18n::h("test-$class") . '</span> ';
         if ($part['join']) {
             echo I18n::h($part['join'] === '&' ? 'make-all' : 'make-any');
             $tree($part['items']);
@@ -28,6 +28,7 @@ $tree = function (array $parts) use (&$tree): void {
 };
 ?>
 <h1><?= I18n::h('nav-test') ?></h1>
+<hr>
 <?php $code === '' && loader('test.php', $wiki, $id) ?>
 <form action="test.php#result" method="post" id="test">
     <input type="hidden" name="run" value="1">

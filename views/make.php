@@ -6,6 +6,7 @@ require_once __DIR__ . '/parts.php';
 require __DIR__ . '/data.php';
 ?>
 <h1><?= I18n::h('nav-make') ?></h1>
+<hr>
 <noscript><p><?= I18n::h('js-needed') ?></p></noscript>
 
 <?php $message && alert(...$message) ?>
@@ -26,7 +27,7 @@ require __DIR__ . '/data.php';
 <div id="form"></div>
 
 <h2><?= I18n::h('make-then') ?></h2>
-<div id="then"></div>
+<ul id="then" class="list-group"></ul>
 
 <h2><?= I18n::h('make-result') ?></h2>
 <div id="empty" class="alert alert-info"><?= I18n::h('make-empty') ?></div>

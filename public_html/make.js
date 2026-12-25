@@ -184,8 +184,8 @@
         var group = groupOf(item.subject);
         var ops = OPS[kind(item.subject).kind];
         var type = kind(item.subject).kind;
-        var line = el('div', { class: 'check check-' + group });
-        line.append(el('span', { class: 'label label-default label-' + group }, t('label-' + group)));
+        var line = el('li', { class: 'list-group-item check' });
+        line.append(el('span', { class: 'label label-default' }, t('label-' + group)));
         // own rules have nothing to choose
         if (type !== 'code') {
             line.append(rf.select(Object.keys(rf.data.subjects[group]).map(function (name) { return [name, t('subject-' + name)]; }), item.subject, function (name) {
@@ -233,25 +233,24 @@
 
     function drawGroup(group, box, parent, redrawParent) {
         function redraw() {
-            box.replaceChildren();
-            var head = el('div', { class: 'group-head' }, el('span', {}, t('make-match')), rf.select([['all', t('make-all')], ['any', t('make-any')], ['none', t('make-none')]], group.match, function (value) {
+            var head = el('div', { class: 'panel-heading' }, el('span', {}, t('make-match')), rf.select([['all', t('make-all')], ['any', t('make-any')], ['none', t('make-none')]], group.match, function (value) {
                 group.match = value;
                 update();
             }));
             if (parent) {
                 head.append(remove(group, parent, redrawParent));
             }
-            box.append(head);
+            var list = el('ul', { class: 'list-group' });
             group.items.forEach(function (item) {
                 if (item.items) {
-                    var inner = el('div', { class: 'group' });
+                    var inner = el('div', {});
                     drawGroup(item, inner, group, redraw);
-                    box.append(inner);
+                    list.append(el('li', { class: 'list-group-item' }, inner));
                 } else {
-                    box.append(row(item, group, redraw));
+                    list.append(row(item, group, redraw));
                 }
             });
-            var add = el('div', { class: 'buttons add' }, el('span', {}, t('make-add')));
+            var add = el('div', { class: 'panel-footer buttons' }, el('span', {}, t('make-add')));
             [['user', 'user_groups'], ['page', 'page_namespace'], ['change', 'added_lines'], ['code', 'code']].forEach(function (button) {
                 add.append(el('button', { type: 'button', class: 'btn btn-default', onclick: function () {
                     group.items.push(fresh(button[1]));
@@ -264,7 +263,8 @@
                 redraw();
                 update();
             } }, t('make-add-group')));
-            box.append(add);
+            box.className = 'panel panel-default';
+            box.replaceChildren(head, list, add);
         }
         redraw();
     }
@@ -273,12 +273,12 @@
         var box = document.getElementById('then');
         function choice(name, extra) {
             var more = el('div', { class: 'more' + (then[name] ? '' : ' hidden') }, extra || null);
-            return el('div', { class: 'then' },
+            return el('li', { class: 'list-group-item' },
                 el('div', { class: 'checkbox' }, el('label', {}, el('input', { type: 'checkbox', checked: Boolean(then[name]), onchange: function (event) {
                     then[name] = event.target.checked;
                     more.classList.toggle('hidden', !then[name]);
                     update();
-                } }), el('strong', {}, ' ' + t('make-' + name)), el('br'), el('span', { class: name === 'block' || name === 'disallow' ? 'text-danger' : 'text-muted' }, t('make-' + name + '-help')))),
+                } }), el('strong', {}, ' ' + t('make-' + name)), el('br'), el('span', { class: 'text-muted' }, t('make-' + name + '-help')))),
                 more
             );
         }
@@ -301,7 +301,7 @@
             by
         );
         box.replaceChildren(
-            el('div', { class: 'then' }, el('strong', {}, t('make-log')), el('br'), el('span', { class: 'text-muted' }, t('make-log-help'))),
+            el('li', { class: 'list-group-item' }, el('strong', {}, t('make-log')), el('br'), el('span', { class: 'text-muted' }, t('make-log-help'))),
             choice('tag', tags), choice('warn'), choice('disallow'), choice('block'), choice('throttle', limits)
         );
     }
@@ -340,6 +340,5 @@
         });
     }
     document.getElementById('name').addEventListener('input', update);
-    document.getElementById('form').classList.add('group');
     start();
 }());

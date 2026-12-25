@@ -5,6 +5,7 @@ use Ruleforge\I18n;
 require_once __DIR__ . '/parts.php';
 ?>
 <h1><?= I18n::h('nav-compare') ?></h1>
+<hr>
 <form action="compare.php" method="post" class="busy">
     <div class="row">
 <?php foreach (['a' => 'compare-first', 'b' => 'compare-second'] as $side => $title) : ?>

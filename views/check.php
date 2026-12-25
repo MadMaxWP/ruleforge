@@ -8,6 +8,7 @@ require_once __DIR__ . '/parts.php';
 $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 ?>
 <h1><?= I18n::h('nav-check') ?></h1>
+<hr>
 <?php loader('check.php', $wiki, $id) ?>
 
 <?php if ($loaded) : ?>

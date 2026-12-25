@@ -63,7 +63,7 @@ function lines(array $lines): void
     foreach ($lines as $line) {
         echo '<li>';
         if (!empty($line['label'])) {
-            echo '<span class="label label-default label-' . $line['label'] . '">' . I18n::h('label-' . $line['label']) . '</span> ';
+            echo '<span class="label label-default">' . I18n::h('label-' . $line['label']) . '</span> ';
         }
         echo '<bdi>' . I18n::html($line['text']) . '</bdi>';
         if (isset($line['regex']) && !Regex::plain($line['regex']) && Regex::problem($line['regex']) === null) {
