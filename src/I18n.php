@@ -23,9 +23,12 @@ class I18n
         $known = self::languages();
         preg_match_all('/[a-z]{2,3}(?:-[a-z]+)?/', strtolower($accepted), $m);
         foreach ([(string)$asked, ...$m[0]] as $language) {
-            if ($language === 'qqx' || in_array($language, $known, true)) {
-                self::$language = $language;
-                break;
+            // hi-in is fine with hi
+            foreach ([$language, strtok($language, '-')] as $code) {
+                if ($code === 'qqx' || in_array($code, $known, true)) {
+                    self::$language = $code;
+                    break 2;
+                }
             }
         }
         self::$messages = null;

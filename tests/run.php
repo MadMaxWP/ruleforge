@@ -199,6 +199,25 @@ foreach (Ruleforge\Catalog::variables() as $name => $variable) {
     same(false, str_contains(Explain::variable($name), '(var-'), "text for $name");
 }
 
+// language of the browser
+foreach (['hi-IN' => 'hi', 'en-US,hi;q=0.5' => 'en', 'fr,hi;q=0.8' => 'hi'] as $accepted => $language) {
+    I18n::choose(null, $accepted);
+    same($language, I18n::language(), "language for $accepted");
+}
+I18n::choose('en');
+
+// translations use the same $1, $2 and have no unknown keys
+$english = json_decode(file_get_contents(__DIR__ . '/../i18n/en.json'), true);
+foreach (array_diff(I18n::languages(), ['en']) as $language) {
+    foreach (json_decode(file_get_contents(__DIR__ . "/../i18n/$language.json"), true) as $key => $text) {
+        if ($key !== '@metadata') {
+            preg_match_all('/\$\d/', $english[$key] ?? '', $m);
+            preg_match_all('/\$\d/', $text, $n);
+            same([true, []], [isset($english[$key]), array_merge(array_diff($m[0], $n[0]), array_diff($n[0], $m[0]))], "$language $key");
+        }
+    }
+}
+
 // real filters: nothing may crash, and the lighter version has to match the same
 if (isset($argv[1])) {
     mt_srand(1);

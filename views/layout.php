@@ -51,7 +51,7 @@ $languages = I18n::languages();
             <a href="https://github.com/MadMaxWP/ruleforge/issues"><?= I18n::h('footer-issues') ?></a>
 <?php if (count($languages) > 1) : ?>
 <?php foreach ($languages as $language) : ?>
-            &middot; <a href="?uselang=<?= e($language) ?>" lang="<?= e($language) ?>"><?= e(class_exists('Locale') ? Locale::getDisplayLanguage($language, $language) : $language) ?></a>
+            &middot; <a href="?<?= e(http_build_query(['uselang' => $language] + $_GET)) ?>" lang="<?= e($language) ?>"><?= e(class_exists('Locale') ? Locale::getDisplayLanguage($language, $language) : $language) ?></a>
 <?php endforeach ?>
 <?php endif ?>
         </p>

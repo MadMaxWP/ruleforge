@@ -35,7 +35,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php $totals = $result['totals'] ?>
 <h2><?= e($result['wiki']) ?></h2>
 <p>
-    <?= I18n::h('scan-summary', $totals['filters'], $result['wiki'], $totals['problems']) ?>.
+    <?= I18n::h('scan-summary', $totals['filters'], $result['wiki'], $totals['problems']) ?>
 <?php if ($totals['hidden']) : ?>
     <?= I18n::h('scan-hidden', $totals['hidden']) ?>
 <?php endif ?>
