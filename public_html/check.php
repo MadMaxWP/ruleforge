@@ -1,0 +1,63 @@
+<?php
+
+require __DIR__ . '/../bootstrap.php';
+
+use Ruleforge\{Filter, Formatter, I18n, Lint, Load, Optimizer, Repair, SyntaxError, WikiError};
+
+$code = field('rules');
+$wiki = field('wiki');
+$id = field('id');
+$data = ['wiki' => $wiki, 'id' => $id, 'loaded' => null, 'message' => null];
+
+if ($code === '' && $id !== '') {
+    try {
+        [$from, $loaded] = Load::filter($wiki, $id);
+        $code = $loaded['pattern'];
+        $data = ['wiki' => $from->host, 'id' => (string)$loaded['id'], 'loaded' => $loaded, 'last' => $from->lastHit((int)$loaded['id']), 'from' => $from] + $data;
+    } catch (WikiError $error) {
+        $data['message'] = ['danger', I18n::html($error->getMessage())];
+    }
+}
+
+if (strlen($code) > 200_000) {
+    $data['message'] = ['danger', I18n::h('too-long')];
+    $code = '';
+}
+
+$do = field('do');
+if ($code !== '' && $do === 'all') {
+    $count = 0;
+    $repaired = Repair::all($code);
+    if ($repaired !== null) {
+        $count = $repaired === $code ? 0 : 1;
+        $fixed = Lint::fix($repaired);
+        $code = $fixed['code'];
+        $count += $fixed['count'];
+    }
+    $data['message'] = $count ? ['success', I18n::h('check-fixed', $count)] : ['warning', I18n::h('check-fix-failed')];
+} elseif ($code !== '' && preg_match('/^fix-(\d+)$/', $do, $m)) {
+    $problem = Lint::check($code)[(int)$m[1]] ?? null;
+    if ($problem && $problem['fix']) {
+        $code = Lint::apply($code, $problem['fix']['edits']);
+        $data['message'] = ['success', I18n::h('check-fixed', 1)];
+    }
+} elseif ($code !== '' && in_array($do, ['tidy', 'light'], true)) {
+    try {
+        $code = $do === 'tidy' ? Formatter::run($code) : Optimizer::run($code)['code'];
+    } catch (SyntaxError) {
+    }
+}
+
+$data['code'] = $code;
+$data['problems'] = $code === '' ? null : Lint::check($code);
+$data['light'] = null;
+$data['readable'] = false;
+if ($code !== '') {
+    try {
+        $data['readable'] = (new Filter($code))->root !== null;
+        $data['light'] = $data['readable'] ? Optimizer::run($code) : null;
+    } catch (SyntaxError) {
+    }
+}
+
+page('check', I18n::t('nav-check'), $data);
