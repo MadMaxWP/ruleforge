@@ -11,7 +11,7 @@ set_error_handler(static function (int $level, string $message, string $file, in
     if (error_reporting() & $level) {
         throw new ErrorException($message, 0, $level, $file, $line);
     }
-    return true;
+    return false;
 });
 
 $done = $failed = 0;
@@ -280,6 +280,24 @@ foreach ($m as $one) {
 
 foreach (['added_lines irlike "^#\s*redirect\s*\[\["' => 0, 'added_lines irlike "^spam"' => 1, 'added_lines irlike "^#redirect|^spam"' => 1] as $code => $tips) {
     same($tips, count(array_filter(Ruleforge\Lint::check($code), static fn ($problem) => $problem['key'] === 'hint-lines')), "line tip: $code");
+}
+
+// things that real filters do and that are fine
+foreach (
+    [
+        'action == "edit" & page_namespace in [2, 3]' => 'warning-number-in-list',
+        'action == "edit" & (user_age == 0 | user_type == "temp")' => 'warning-logged-out',
+        'lcase(added_lines) rlike "(A|a)bc"' => 'warning-regex-capitals',
+        'added_lines rlike "^\s+$|^$"' => 'hint-lines',
+        'action == "edit" & added_lines rlike "^[A-Z0-9\s]*?[A-Z]{5}[A-Z\s]*$"' => 'hint-lines',
+        '(action == "move" | "a" in new_pst)' => 'hint-heavy-instead',
+        '/* later */' => 'error-empty',
+    ] as $code => $key
+) {
+    same(false, in_array($key, keys($code), true), "$key for $code");
+}
+foreach (['page_namespace in [0, 12]' => 'warning-number-in-list', 'summary rlike "[(\A|b]x"' => 'error-regex-set', '/* later */' => 'hint-empty', 'added_lines rlike "^a$|b$"' => 'hint-lines'] as $code => $key) {
+    same(true, in_array($key, keys($code), true), "$key for $code");
 }
 
 // every text that is asked for exists

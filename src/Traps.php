@@ -224,6 +224,22 @@ class Traps
         }
     }
 
+    /** ^...$ is about the whole text, (?m) would change that */
+    private static function whole(string $plain): bool
+    {
+        $depth = 0;
+        $parts = [''];
+        foreach (mb_str_split($plain) as $sign) {
+            $depth += ['(' => 1, ')' => -1][$sign] ?? 0;
+            if ($sign === '|' && $depth === 0) {
+                $parts[] = '';
+            } else {
+                $parts[count($parts) - 1] .= $sign;
+            }
+        }
+        return !preg_grep('/^\^[^^$]*\$$/', $parts, PREG_GREP_INVERT);
+    }
+
     private function pattern(Node $node): void
     {
         $keyword = $node->type === 'keyword' && in_array($node->op, ['rlike', 'irlike', 'regex'], true);
@@ -262,7 +278,7 @@ class Traps
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
         // a redirect only works at the very start, so ^ is right there
         $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A') || preg_match('/^\^(?:\\\\s[*+?]?)*#[^|^]*(?:redirect|अनुप्रेषित)[^|^]*$/iu', $regex);
-        if ($list && !$lines && (str_starts_with($plain, '^') || preg_match('/\$$|[|(]\^|\$[|)]/', $plain)) && !preg_match('/\\\\[nR]|\n/', $regex)) {
+        if ($list && !$lines && !self::whole($plain) && (str_starts_with($plain, '^') || preg_match('/\$$|[|(]\^|\$[|)]/', $plain)) && !preg_match('/\\\\[nR]|\n/', $regex)) {
             $this->add('hint', 'hint-lines', [$text->name()], $part, $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
         }
         $this->diff($node, $regex);

@@ -47,7 +47,8 @@ class Lint
             return $lint->sorted();
         }
         if (!$lint->filter->root) {
-            $lint->add('error', 'error-empty', [], 0, 0);
+            // a wiki saves a filter with only notes, but not an empty one
+            trim($code) === '' ? $lint->add('error', 'error-empty', [], 0, 0) : $lint->add('hint', 'hint-empty', [], 0, 0);
             return $lint->sorted();
         }
         $lint->names($lint->filter->root, []);
@@ -410,6 +411,21 @@ class Lint
         if ($type === 'array') {
             return;
         }
+        if ($type === 'int') {
+            // in [2, 3] is safe, nothing shorter fits in there
+            $numbers = array_map(static fn ($item) => $item->isLiteral() ? (string)$item->value() : null, $list->children);
+            $parts = [];
+            foreach ($numbers as $number) {
+                for ($at = 0; $at < strlen($number ?? ''); $at++) {
+                    for ($length = 1; $length <= strlen($number) - $at; $length++) {
+                        $parts[] = substr($number, $at, $length);
+                    }
+                }
+            }
+            if (!in_array(null, $numbers, true) && !array_diff($parts, $numbers)) {
+                return;
+            }
+        }
         $same = $types === [$type];
         $items = implode(', ', array_map(fn ($item) => $item->source($this->code), $list->children));
         $edit = [[$node->innerStart, $node->innerEnd, 'equals_to_any(' . $needle->source($this->code) . ", $items)"]];
@@ -483,6 +499,8 @@ class Lint
             if ($regex) {
                 // only look at plain letters, a set like [a-zA-Z] or \w is fine
                 $letters = preg_replace('/\\\\\\\\|\[(?:\\\\.|[^\]])*\]|\\\\(?:[pPxgkQ](?:\{[^}]*\})?|.)|\(\?[^:=!]*[:=!)]|\[:\w+:\]/u', '', $value);
+                // (A|a) and [Aa] are fine
+                $letters = preg_replace_callback('/\(([^()|]+)\|([^()|]+)\)/u', static fn ($m) => mb_strtolower($m[1]) === mb_strtolower($m[2]) ? '' : $m[0], $letters);
                 if (!str_contains($value, '(?i') && ($text->op === 'lcase' ? preg_match('/\p{Lu}/u', $letters) : preg_match('/\p{Ll}/u', $letters))) {
                     $edit = $word->isString() && Regex::plain($value) && $change($value) !== '' ? [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]] : null;
                     $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], $word->start, $word->end, $edit, false);
@@ -506,7 +524,7 @@ class Lint
         if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true)) {
             $zero = $left->isVar('user_age') && $right->value() === 0 || $right->isVar('user_age') && $left->value() === 0;
             $null = $left->isVar('user_editcount') && $right->token?->value === 'null' || $right->isVar('user_editcount') && $left->token?->value === 'null';
-            if ($zero || $null) {
+            if (($zero || $null) && !isset($this->filter->variables()['user_type'])) {
                 $this->add('warning', 'warning-logged-out', [$this->text($node)], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, 'equals_to_any(user_type, "ip", "temp")']], false);
             }
         }
@@ -573,6 +591,10 @@ class Lint
         $place = [$part->start, $part->end];
         $problem = Regex::problem($regex);
         if ($problem) {
+            if (str_contains($problem['message'], 'invalid in character class') && preg_match('/\[(?:\\\\.|[^\]\\\\])*?(\\\\[ABCGKRXzZ])/u', $regex, $m)) {
+                $this->add('error', 'error-regex-set', [$m[1]], ...$place);
+                return;
+            }
             $sign = match (true) {
                 str_contains($problem['message'], 'parenthes') => '\\(',
                 str_contains($problem['message'], 'character class') => '\\[',
@@ -641,7 +663,15 @@ class Lint
         if (!$first || $this->filter->cost($first) < Catalog::HEAVY) {
             return;
         }
-        foreach ($this->filter->variables($first) as $name => $nodes) {
+        // (a | b) and "if a then b" start with a
+        $start = $first;
+        while (in_array($start->type, ['logic', 'not', 'if'], true)) {
+            $start = $start->children[0];
+        }
+        if ($this->filter->cost($start) < Catalog::HEAVY) {
+            return;
+        }
+        foreach ($this->filter->variables($start) as $name => $nodes) {
             if (Catalog::variable($name)['cost'] < Catalog::HEAVY) {
                 continue;
             }
