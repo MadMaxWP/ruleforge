@@ -10,7 +10,7 @@ require_once __DIR__ . '/parts.php';
 <?php foreach (['a' => 'compare-first', 'b' => 'compare-second'] as $side => $title) : ?>
         <div class="col-md-6">
             <fieldset>
-                <legend class="h4"><?= I18n::h($title) ?></legend>
+                <legend><?= I18n::h($title) ?></legend>
                 <div class="row">
                     <div class="form-group col-xs-7">
                         <label for="wiki<?= $side ?>"><?= I18n::h('wiki') ?></label>
@@ -30,9 +30,9 @@ require_once __DIR__ . '/parts.php';
 <?php endforeach ?>
     </div>
     <div class="checkbox"><label><input type="checkbox" name="tidy" value="1"<?= $tidy ? ' checked' : '' ?>> <?= I18n::h('compare-tidy') ?></label></div>
-    <button type="submit" class="btn btn-primary"><?= I18n::h('compare-button') ?></button>
+    <p class="buttons"><button type="submit" class="btn btn-primary"><?= I18n::h('compare-button') ?></button></p>
 
-    <h2 class="h4"><?= I18n::h('compare-move') ?></h2>
+    <h2><?= I18n::h('compare-move') ?></h2>
     <div class="form-group">
         <label for="to"><?= I18n::h('compare-move-to') ?></label>
         <div class="input-group">
@@ -44,7 +44,7 @@ require_once __DIR__ . '/parts.php';
 <?php foreach ($messages as $message) : alert(...$message); endforeach ?>
 <?php $same && alert('success', I18n::h($same)) ?>
 <?php if ($lines) : ?>
-<h2 class="h4"><?= I18n::h('compare-diff') ?></h2>
+<h2><?= I18n::h('compare-diff') ?></h2>
 <?php difference($lines) ?>
 <?php endif ?>
 <?php if ($notes !== null) : ?>

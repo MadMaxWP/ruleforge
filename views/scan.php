@@ -14,9 +14,8 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
         <input type="text" class="form-control" id="wikis" name="wikis" value="<?= e($wikis) ?>" placeholder="<?= I18n::h('wiki-placeholder') ?>" autocapitalize="off" autocorrect="off" spellcheck="false" required>
     </div>
     <div class="checkbox"><label><input type="checkbox" name="all" value="1"<?= $all ? ' checked' : '' ?>> <?= I18n::h('scan-all') ?></label></div>
-    <button type="submit" class="btn btn-primary"><?= I18n::h('scan-button') ?></button>
+    <p class="buttons"><button type="submit" class="btn btn-primary"><?= I18n::h('scan-button') ?></button></p>
 </form>
-<br>
 <?php foreach ($messages as $message) : alert(...$message); endforeach ?>
 
 <?php if ($results) : ?>
@@ -33,7 +32,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 
 <?php foreach ($results as $result) : ?>
 <?php $totals = $result['totals'] ?>
-<h2 class="h3"><?= e($result['wiki']) ?></h2>
+<h2><?= e($result['wiki']) ?></h2>
 <p>
     <?= I18n::h('scan-summary', $totals['filters'], $result['wiki'], $totals['problems']) ?>.
 <?php if ($totals['hidden']) : ?>
@@ -50,7 +49,6 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php endforeach ?>
     </ul>
 </details>
-<br>
 <?php endif ?>
 <ul class="list-group scan">
 <?php foreach ($result['rows'] as $row) : ?>
@@ -61,10 +59,10 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php endif ?>
         <br><small class="text-muted">
 <?php if ($row['hits'] !== null) : ?>
-            <?= I18n::h('scan-hits') ?>: <?= number_format($row['hits']) ?> &middot;
+            <?= I18n::h('scan-hits') ?>: <?= number_format($row['hits']) ?>
 <?php endif ?>
 <?php if ($row['most'] !== null) : ?>
-            <?= I18n::h('scan-conditions') ?>: <?= $row['least'] ?>&ndash;<?= $row['most'] ?>
+            <?= $row['hits'] !== null ? '&middot;' : '' ?> <?= I18n::h('scan-conditions') ?>: <?= $row['least'] ?>&ndash;<?= $row['most'] ?>
 <?php endif ?>
 <?php if ($row['lighter']) : ?>
             &middot; <?= I18n::h('scan-lighter') ?>

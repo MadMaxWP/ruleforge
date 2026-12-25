@@ -34,6 +34,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
         <button type="submit" class="btn btn-primary"><?= I18n::h('check-button') ?></button>
 <?php if ($readable) : ?>
         <button type="submit" class="btn btn-default" name="do" value="tidy" title="<?= I18n::h('tidy-note') ?>"><?= I18n::h('tidy') ?></button>
+        <button type="submit" class="btn btn-default" formaction="make.php"><?= I18n::h('to-make') ?></button>
         <button type="submit" class="btn btn-default" formaction="test.php"><?= I18n::h('to-test') ?></button>
 <?php endif ?>
         <button type="button" class="btn btn-default copy" data-copy="rules"><?= I18n::h('copy') ?></button>
@@ -61,7 +62,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
         </ul>
 <?php if (array_filter($problems, static fn ($problem) => $problem['fix'] && $problem['fix']['safe'])) : ?>
         <div class="panel-footer">
-            <button type="submit" class="btn btn-success" name="do" value="all"><?= I18n::h('check-fix-all') ?></button>
+            <button type="submit" class="btn btn-primary" name="do" value="all"><?= I18n::h('check-fix-all') ?></button>
             <span class="text-muted"><?= I18n::h('check-fix-note') ?></span>
         </div>
 <?php endif ?>

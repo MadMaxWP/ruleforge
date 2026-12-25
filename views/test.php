@@ -38,7 +38,7 @@ $tree = function (array $parts) use (&$tree): void {
     </div>
 
     <fieldset class="choices">
-        <legend class="h4"><?= I18n::h('test-on') ?></legend>
+        <legend><?= I18n::h('test-on') ?></legend>
 <?php foreach (['own', 'edit', 'recent'] as $choice) : ?>
         <label class="radio-inline"><input type="radio" name="on" value="<?= $choice ?>"<?= $on === $choice ? ' checked' : '' ?>> <?= I18n::h("test-$choice") ?></label>
 <?php endforeach ?>
@@ -122,6 +122,7 @@ $tree = function (array $parts) use (&$tree): void {
 
     <p class="buttons">
         <button type="submit" class="btn btn-primary"><?= I18n::h('test-button') ?></button>
+        <button type="submit" class="btn btn-default" formaction="make.php"><?= I18n::h('to-make') ?></button>
         <button type="submit" class="btn btn-default" formaction="check.php"><?= I18n::h('make-check') ?></button>
     </p>
 </form>

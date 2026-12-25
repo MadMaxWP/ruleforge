@@ -25,7 +25,7 @@ $signs = [
 </div>
 <p id="nothing" class="hidden"><?= I18n::h('reference-none') ?></p>
 
-<h2 class="h3"><?= I18n::h('reference-variables') ?></h2>
+<h2><?= I18n::h('reference-variables') ?></h2>
 <ul class="list-group searchable">
 <?php foreach ($variables as $variable) : ?>
     <li class="list-group-item">
@@ -49,7 +49,7 @@ $signs = [
 <?php endforeach ?>
 </ul>
 
-<h2 class="h3"><?= I18n::h('reference-functions') ?></h2>
+<h2><?= I18n::h('reference-functions') ?></h2>
 <ul class="list-group searchable">
 <?php foreach (Evaluator::ARGS as $function => [$least, $most]) : ?>
     <li class="list-group-item">
@@ -59,14 +59,14 @@ $signs = [
 <?php endforeach ?>
 </ul>
 
-<h2 class="h3"><?= I18n::h('reference-operators') ?></h2>
+<h2><?= I18n::h('reference-operators') ?></h2>
 <ul class="list-group searchable">
 <?php foreach ($signs as $sign => $text) : ?>
     <li class="list-group-item"><code><?= e($sign) ?></code><br><?= I18n::h("sign-$text") ?></li>
 <?php endforeach ?>
 </ul>
 
-<h2 class="h3"><?= I18n::h('reference-old') ?></h2>
+<h2><?= I18n::h('reference-old') ?></h2>
 <ul class="list-group searchable">
 <?php foreach (Catalog::deprecated() as $old => $new) : ?>
     <li class="list-group-item"><code><?= e($old) ?></code> <?= I18n::h('reference-now', $new) ?></li>

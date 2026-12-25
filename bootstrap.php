@@ -33,7 +33,7 @@ function e(string|int|float|null $text): string
 /** shows views/$name.php inside the page */
 function page(string $name, string $title, array $data = []): void
 {
-    extract($data);
+    extract($data, EXTR_SKIP);
     ob_start();
     require __DIR__ . "/views/$name.php";
     $content = ob_get_clean();

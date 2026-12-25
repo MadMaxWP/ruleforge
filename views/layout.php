@@ -17,7 +17,8 @@ $languages = I18n::languages();
     <script src="theme.js"></script>
     <link rel="stylesheet" href="<?= $static ?>/twitter-bootstrap/3.3.7/css/bootstrap.min.css">
     <link rel="stylesheet" href="style.css">
-    <link rel="icon" href="icon.svg">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#23527c">
 </head>
 <body>
     <nav class="navbar navbar-default navbar-static-top">
@@ -28,7 +29,7 @@ $languages = I18n::languages();
                     <span class="icon-bar"></span><span class="icon-bar"></span><span class="icon-bar"></span>
                 </button>
                 <button type="button" class="btn btn-default navbar-btn theme-button visible-xs-inline-block" title="<?= I18n::h('theme') ?>" aria-label="<?= I18n::h('theme') ?>">&#9681;</button>
-                <a class="navbar-brand" href="./">ruleforge</a>
+                <a class="navbar-brand" href="./"><img src="icon.svg" alt="" width="28" height="28"> ruleforge</a>
             </div>
             <div class="collapse navbar-collapse" id="menu">
                 <ul class="nav navbar-nav">

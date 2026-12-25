@@ -19,7 +19,7 @@ function loader(string $action, string $wiki, string $id): void
                 <input type="text" class="form-control" id="id" name="id" value="<?= e($id) ?>" placeholder="<?= I18n::h('filter-number-placeholder') ?>" autocapitalize="off" required>
             </div>
             <div class="form-group col-sm-2">
-                <button type="submit" class="btn btn-default btn-block loader-button"><?= I18n::h('load') ?></button>
+                <button type="submit" class="btn btn-default btn-block"><?= I18n::h('load') ?></button>
             </div>
         </div>
     </form>
@@ -36,7 +36,7 @@ function code(string $code, string $id): void
 {
     ?>
     <div class="code">
-        <button type="button" class="btn btn-default btn-xs copy" data-copy="<?= $id ?>"><?= I18n::h('copy') ?></button>
+        <button type="button" class="btn btn-default btn-sm copy" data-copy="<?= $id ?>"><?= I18n::h('copy') ?></button>
         <pre id="<?= $id ?>" dir="ltr"><?= e($code) ?></pre>
     </div>
     <?php
