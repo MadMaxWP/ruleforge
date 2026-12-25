@@ -71,7 +71,7 @@ class Scan
             if ($row['same'] !== null) {
                 $problems[] = ['level' => 'hint', 'key' => 'hint-same-filter', 'text' => I18n::t('hint-same-filter', $row['same']), 'line' => null, 'fix' => null];
             }
-            $row['problems'] = $problems;
+            $row['problems'] = self::merge($problems);
             $totals['filters']++;
             $totals['problems'] += $problems ? 1 : 0;
             if ($row['enabled']) {
@@ -87,6 +87,21 @@ class Scan
         // these run there too and share the condition limit
         $also = $wiki->isMeta() ? 0 : count(array_filter($globals ?? []));
         return ['wiki' => $wiki->host, 'globals' => $also, 'rows' => $rows, 'totals' => $totals, 'heavy' => $heavy];
+    }
+
+    /** the same problem on several lines is one row. @param array[] $problems @return array[] */
+    private static function merge(array $problems): array
+    {
+        $rows = [];
+        foreach ($problems as $problem) {
+            $rows[$problem['level'] . $problem['text']] ??= $problem + ['lines' => []];
+            $rows[$problem['level'] . $problem['text']]['lines'][] = $problem['line'];
+        }
+        foreach ($rows as &$row) {
+            $row['line'] = implode(', ', array_unique(array_filter($row['lines'])));
+            unset($row['lines']);
+        }
+        return array_values($rows);
     }
 
     private static function shape(string $code): ?string

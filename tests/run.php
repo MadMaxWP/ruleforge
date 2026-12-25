@@ -278,6 +278,10 @@ foreach ($m as $one) {
     }
 }
 
+foreach (['added_lines irlike "^#\s*redirect\s*\[\["' => 0, 'added_lines irlike "^spam"' => 1, 'added_lines irlike "^#redirect|^spam"' => 1] as $code => $tips) {
+    same($tips, count(array_filter(Ruleforge\Lint::check($code), static fn ($problem) => $problem['key'] === 'hint-lines')), "line tip: $code");
+}
+
 // every text that is asked for exists
 foreach ([...glob(__DIR__ . '/../src/*.php'), ...glob(__DIR__ . '/../views/*.php'), ...glob(__DIR__ . '/../public_html/*.*')] as $file) {
     preg_match_all('/(?:I18n::[th]|\bt)\(\s*\'([a-z][\w-]*[a-z\d])\'/', file_get_contents($file), $m);

@@ -260,7 +260,8 @@ class Traps
             $this->add('warning', 'warning-regex-edge', [], $part, $part->isString() && $edits ? $edits : null);
         }
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
-        $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');
+        // a redirect only works at the very start, so ^ is right there
+        $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A') || preg_match('/^\^(?:\\\\s[*+?]?)*#[^|^]*(?:redirect|अनुप्रेषित)[^|^]*$/iu', $regex);
         if ($list && !$lines && (str_starts_with($plain, '^') || preg_match('/\$$|[|(]\^|\$[|)]/', $plain)) && !preg_match('/\\\\[nR]|\n/', $regex)) {
             $this->add('hint', 'hint-lines', [$text->name()], $part, $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
         }

@@ -153,7 +153,7 @@ class Lint
 
     private function text(Node $node): string
     {
-        $text = preg_replace('/\s+/', ' ', $node->source($this->code));
+        $text = preg_replace(['~/\*.*?\*/~s', '/\s+/'], ['', ' '], $node->source($this->code));
         return mb_strlen($text) > 60 ? mb_substr($text, 0, 57) . '...' : $text;
     }
 
