@@ -255,7 +255,8 @@ class Evaluator
             return $this->vars[strtolower($args[0]->string())] = $args[1];
         }
 
-        $key = $name . hash('xxh128', serialize($args), true);
+        // strlen is another name for length, the extension counts both once
+        $key = ($name === 'strlen' ? 'length' : $name) . hash('xxh128', serialize($args), true);
         if (isset($this->cache[$key])) {
             return $this->cache[$key];
         }

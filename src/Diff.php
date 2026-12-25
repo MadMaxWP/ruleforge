@@ -105,34 +105,66 @@ class Diff
         return array_reverse($out);
     }
 
-    /** the text edit_diff has */
+    /** the text edit_diff has, with two lines around every change like MediaWiki does */
     public static function unified(array $lines): string
     {
         $out = '';
-        [$old, $new] = [1, 1];
+        $near = 2;
         $count = count($lines);
-        for ($i = 0; $i < $count;) {
-            if ($lines[$i][0] === ' ') {
-                $old++;
-                $new++;
-                $i++;
-                continue;
+        $next = static function (int $from) use ($lines, $count): int {
+            while ($from < $count && $lines[$from][0] === ' ') {
+                $from++;
             }
-            $removed = $added = [];
-            while ($i < $count && $lines[$i][0] !== ' ') {
-                if ($lines[$i][0] === '-') {
-                    $removed[] = $lines[$i][1];
-                } else {
-                    $added[] = $lines[$i][1];
+            return $from;
+        };
+        [$at, $old, $new] = [0, 1, 1];
+        while (($change = $next($at)) < $count) {
+            $start = max($at, $change - $near);
+            $old += $start - $at;
+            $new += $start - $at;
+            // changes that are close share one block
+            for ($end = $change; $end < $count;) {
+                while ($end < $count && $lines[$end][0] !== ' ') {
+                    $end++;
                 }
-                $i++;
+                $again = $next($end);
+                if ($again === $count || $again - $end > 2 * $near) {
+                    $end = $again === $count && $count - $end <= 2 * $near ? $count : min($count, $end + $near);
+                    break;
+                }
+                $end = $again;
             }
-            $out .= sprintf("@@ -%d,%d +%d,%d @@\n", $old, count($removed), $new, count($added))
-                . implode('', array_map(static fn ($line) => "-$line\n", $removed))
-                . implode('', array_map(static fn ($line) => "+$line\n", $added));
-            $old += count($removed);
-            $new += count($added);
+            $block = array_slice($lines, $start, $end - $start);
+            $text = '';
+            $size = ['-' => 0, '+' => 0];
+            foreach (self::grouped($block) as [$sign, $line]) {
+                $text .= "$sign$line\n";
+                $size['-'] += $sign === '+' ? 0 : 1;
+                $size['+'] += $sign === '-' ? 0 : 1;
+            }
+            $out .= "@@ -$old,{$size['-']} +$new,{$size['+']} @@\n$text";
+            $old += $size['-'];
+            $new += $size['+'];
+            $at = $end;
         }
         return $out;
+    }
+
+    /** removed lines come before the added ones that replace them */
+    private static function grouped(array $lines): array
+    {
+        $out = $added = [];
+        foreach ($lines as $line) {
+            if ($line[0] === '+') {
+                $added[] = $line;
+                continue;
+            }
+            if ($line[0] === ' ') {
+                array_push($out, ...$added);
+                $added = [];
+            }
+            $out[] = $line;
+        }
+        return [...$out, ...$added];
     }
 }

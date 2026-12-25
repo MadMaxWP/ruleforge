@@ -5,6 +5,61 @@ namespace Ruleforge;
 /** Runs a filter on edits and says which part was true. */
 class Tester
 {
+    /** the fields of an edit somebody makes up on the test page */
+    public const OWN = [
+        'old' => '', 'new' => '', 'title' => 'Example', 'namespace' => '0', 'summary' => '', 'user' => 'Example user',
+        'type' => 'named', 'editcount' => '3', 'age' => '1', 'groups' => '*, user', 'action' => 'edit', 'target' => 'New title',
+    ];
+
+    /** variables for a made up edit */
+    public static function own(array $own): array
+    {
+        $own += self::OWN;
+        $space = (int)$own['namespace'];
+        if ($own['groups'] === self::OWN['groups'] && $own['type'] !== 'named') {
+            $own['groups'] = $own['type'] === 'temp' ? '*, temp' : '*';
+        }
+        $page = static fn (string $name, string $title) => [
+            "{$name}_namespace" => $space,
+            "{$name}_title" => $space ? preg_replace('/^[^:]+:/', '', $title) : $title,
+            "{$name}_prefixedtitle" => $title,
+        ];
+        $vars = [
+            'action' => $own['action'],
+            'timestamp' => (string)time(),
+            'summary' => $own['summary'],
+            'user_name' => $own['user'],
+            'user_type' => $own['type'],
+            'user_unnamed_ip' => $own['type'] === 'named' ? null : (filter_var($own['user'], FILTER_VALIDATE_IP) ?: '192.0.2.1'),
+            'user_editcount' => $own['type'] === 'ip' ? null : (int)$own['editcount'],
+            'user_age' => $own['type'] === 'ip' ? 0 : (int)((float)$own['age'] * 86400),
+            'user_groups' => array_values(array_filter(array_map(trim(...), explode(',', $own['groups'])))),
+            'user_rights' => [],
+            'user_mobile' => false,
+            'user_app' => false,
+        ];
+        // every action has variables of its own
+        if ($own['action'] === 'move') {
+            $vars += ['moved_from_id' => 1, 'moved_from_age' => 31536000] + $page('moved_from', $own['title']) + $page('moved_to', $own['target']);
+        } elseif (!str_contains($own['action'], 'account')) {
+            $old = $own['old'] !== '' || $own['action'] === 'delete';
+            $vars += $page('page', $own['title']) + [
+                'page_id' => $old ? 1 : 0,
+                'page_age' => $old ? 31536000 : 0,
+                'page_last_edit_age' => $old ? 86400 : null,
+                'page_first_contributor' => $old ? 'Somebody else' : '',
+                'page_recent_contributors' => $old ? ['Somebody else'] : [],
+            ];
+        }
+        if (in_array($own['action'], ['edit', 'upload'], true)) {
+            $vars += ['new_content_model' => 'wikitext', 'old_content_model' => $own['old'] === '' ? '' : 'wikitext'] + self::text($own['old'], $own['new']);
+        }
+        if (in_array($own['action'], ['createaccount', 'autocreateaccount'], true)) {
+            $vars += ['account_name' => $own['user'], 'account_type' => $own['type']];
+        }
+        return $vars;
+    }
+
     /** everything that can be worked out from the old and the new text */
     public static function text(string $old, string $new): array
     {
@@ -34,11 +89,18 @@ class Tester
         ];
     }
 
-    /** @return string[] */
+    /** links the way they end up in added_links: small letters in the host, always a path */
     private static function links(string $text): array
     {
+        $text = preg_replace('~<nowiki>.*?</nowiki>|<!--.*?-->~is', '', $text);
         preg_match_all('~(?:https?:|ftp:|(?<=\[))//[^\s<>\[\]"{}|]+~i', $text, $m);
-        return array_values(array_unique(array_map(static fn ($link) => rtrim($link, '.,;:!?)\''), $m[0])));
+        $links = array_map(static function (string $link): string {
+            $link = rtrim($link, '.,;:!?\'' . (str_contains($link, '(') ? '' : ')'));
+            preg_match('~^(\w*:?)//([^/?#]*)(.*)$~s', $link, $part);
+            $rest = $part[3] === '' || $part[3][0] !== '/' ? "/$part[3]" : $part[3];
+            return (strtolower($part[1]) ?: 'https:') . '//' . mb_strtolower($part[2]) . $rest;
+        }, $m[0]);
+        return array_values(array_unique($links));
     }
 
     /** one edit in detail */

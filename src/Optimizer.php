@@ -315,7 +315,8 @@ class Optimizer
             [$text, $value] = $kids[0]->isLiteral() ? array_reverse($kids) : $kids;
             // equals_to_any() wants the same type, so only join when it is known
             $type = $this->filter->type($text);
-            $fits = $value->isString() && $type === 'string' || $value->token?->type === 'int' && $type === 'int';
+            // a variable without a value is == "" but never one of the values of equals_to_any()
+            $fits = $value->isString() && $value->value() !== '' && $type === 'string' || $value->token?->type === 'int' && $type === 'int';
             return $fits ? ['equals', $text, [$value->source($code)]] : null;
         }
         if ($op === '|' && $node->type === 'call' && $node->op === 'equals_to_any') {
