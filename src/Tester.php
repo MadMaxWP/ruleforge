@@ -34,7 +34,7 @@ class Tester
             'user_editcount' => $own['type'] === 'ip' ? null : (int)$own['editcount'],
             'user_age' => $own['type'] === 'ip' ? 0 : (int)((float)$own['age'] * 86400),
             'user_groups' => array_values(array_filter(array_map(trim(...), explode(',', $own['groups'])))),
-            'user_rights' => [],
+            'user_rights' => self::rights($own['groups']),
             'user_mobile' => false,
             'user_app' => false,
         ];
@@ -58,6 +58,22 @@ class Tester
             $vars += ['account_name' => $own['user'], 'account_type' => $own['type']];
         }
         return $vars;
+    }
+
+    /** the rights these groups have on most wikis, filters ask for them a lot */
+    private static function rights(string $groups): array
+    {
+        $rights = [
+            '*' => ['read', 'edit', 'createpage', 'createtalk'],
+            'user' => ['minoredit', 'sendemail', 'editmyoptions'],
+            'autoconfirmed' => ['autoconfirmed', 'editsemiprotected', 'move', 'upload', 'skipcaptcha'],
+            'confirmed' => ['autoconfirmed', 'editsemiprotected', 'move', 'upload', 'skipcaptcha'],
+            'extendedconfirmed' => ['extendedconfirmed'],
+            'bot' => ['bot', 'autopatrol', 'noratelimit'],
+            'rollbacker' => ['rollback'],
+            'sysop' => ['autopatrol', 'block', 'delete', 'editprotected', 'noratelimit', 'patrol', 'protect', 'rollback', 'undelete'],
+        ];
+        return array_values(array_unique(array_merge(...array_map(static fn ($group) => $rights[trim($group)] ?? [], explode(',', $groups)))));
     }
 
     /** everything that can be worked out from the old and the new text */

@@ -24,7 +24,7 @@ class Load
         if (!isset($filter['pattern'])) {
             throw new WikiError(I18n::t('wiki-private-filter', (string)$number, $from->host));
         }
-        if (preg_match('~/history/\d+/item/(\d+)~', $id, $m)) {
+        if (preg_match('~/history/\d+/item/(\d+)~', Wiki::title($id), $m)) {
             $filter['pattern'] = $from->version($number, (int)$m[1]) ?? throw new WikiError(I18n::t('wiki-no-version', $m[1], (string)$number));
         }
         $filter['pattern'] = str_replace("\r\n", "\n", $filter['pattern']);

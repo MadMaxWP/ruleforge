@@ -33,7 +33,7 @@ try {
             throw new WikiError(I18n::t('error-empty'));
         }
         // a wiki wouldn't run this at all
-        $problem = Lint::check($code, $source !== '')[0] ?? null;
+        $problem = Lint::check($code, Load::source($source, $code)['filter']['pattern'] ?? '')[0] ?? null;
         if ($problem && $problem['level'] === 'error') {
             throw new SyntaxError($problem['key'], $problem['start'], $problem['params']);
         }

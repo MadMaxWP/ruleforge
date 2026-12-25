@@ -11,7 +11,7 @@
     var OPS = {
         text: ['any', 'all', 'none', 'is', 'isnot', 'starts', 'ends', 'regex', 'not_regex', 'times', 'longer', 'shorter'],
         number: ['less', 'more', 'is', 'not'],
-        time: ['less', 'more'],
+        time: ['less', 'more', 'is', 'not'],
         choice: ['is', 'not'],
         group: ['in', 'not'],
         ip: ['in', 'not'],

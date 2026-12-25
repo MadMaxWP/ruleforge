@@ -84,9 +84,9 @@ class Regex
         return $this->chars[$this->i + $ahead] ?? '';
     }
 
-    private function rest(): string
+    private function rest(int $length = 80): string
     {
-        return implode('', array_slice($this->chars, $this->i, 80));
+        return implode('', array_slice($this->chars, $this->i, $length));
     }
 
     private function choices(): array
@@ -171,7 +171,7 @@ class Regex
 
     private function group(): ?array
     {
-        $rest = $this->rest();
+        $rest = $this->rest($this->char(1) === '?' && $this->char(2) === '#' ? 10_000 : 80);
         if (preg_match('/^\(\?#[^)]*\)|^\(\*[A-Z_0-9:]+\)/', $rest, $m)) {
             $this->i += mb_strlen($m[0]);
             return null;
@@ -218,7 +218,7 @@ class Regex
 
     private function escape(): array
     {
-        $rest = $this->rest();
+        $rest = $this->rest($this->char(1) === 'Q' ? 10_000 : 80);
         if (preg_match('/^\\\\([pP])(?:\{(\^?)([^}]+)\}|(\w))/', $rest, $m)) {
             $this->i += mb_strlen($m[0]);
             $name = ($m[4] ?? '') ?: $m[3];

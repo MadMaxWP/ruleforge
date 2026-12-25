@@ -32,10 +32,13 @@ class Lint
     private const BOARDS = '/^(?:reply|close-open-topic|(?:undo-)?(?:create|edit|new|delete|hide|suppress|restore|lock|close)-(?:header|post|title|topic|topic-summary))$/';
 
     /** a wiki doesn't save unknown variables, so for a saved filter it's us who don't know them */
-    private bool $saved = false;
+    private string $saved = '';
 
-    /** @return array[] every problem has level, text, line, column, start, end and maybe a fix */
-    public static function check(string $code, bool $saved = false): array
+    /**
+     * @param string $saved the rules a wiki accepted already, what these came from
+     * @return array[] every problem has level, text, line, column, start, end and maybe a fix
+     */
+    public static function check(string $code, string $saved = ''): array
     {
         $lint = new self();
         $lint->saved = $saved;
@@ -86,12 +89,12 @@ class Lint
     }
 
     /** applies every safe fix. @return array{code: string, count: int} */
-    public static function fix(string $code): array
+    public static function fix(string $code, string $saved = ''): array
     {
         $count = 0;
         for ($round = 0; $round < 60; $round++) {
             $edits = [];
-            foreach (self::check($code) as $problem) {
+            foreach (self::check($code, $saved) as $problem) {
                 if ($problem['fix'] && $problem['fix']['safe']) {
                     $edits[] = $problem['fix']['edits'];
                 }
@@ -225,7 +228,7 @@ class Lint
         }
         if ($node->isVar() && $node->type === 'atom') {
             $name = $node->name();
-            if (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name) && $this->saved) {
+            if (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name) && preg_match('/\b' . preg_quote($name, '/') . '\b/i', $this->saved)) {
                 $this->add('hint', 'hint-unknown-variable', [$node->token->value], $node->innerStart, $node->innerEnd);
                 $known[$name] = true;
             } elseif (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name)) {

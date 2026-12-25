@@ -6,14 +6,16 @@ namespace Ruleforge;
 class Wiki
 {
     private const AGENT = 'ruleforge/1.0 (https://ruleforge.toolforge.org/)';
-    private const PROJECTS = ['wiktionary', 'wikibooks', 'wikinews', 'wikiquote', 'wikisource', 'wikiversity', 'wikivoyage'];
+    private const PROJECTS = ['wiktionary', 'wikibooks', 'wikinews', 'wikiquote', 'wikisource', 'wikiversity', 'wikivoyage', 'wikimedia'];
     private const SPECIAL = [
         'commons' => 'commons.wikimedia.org', 'meta' => 'meta.wikimedia.org', 'species' => 'species.wikimedia.org',
         'incubator' => 'incubator.wikimedia.org', 'outreach' => 'outreach.wikimedia.org', 'wikidata' => 'www.wikidata.org',
         'mediawiki' => 'www.mediawiki.org', 'wikifunctions' => 'www.wikifunctions.org', 'sources' => 'wikisource.org',
         'global' => 'meta.wikimedia.org',
+        'foundation' => 'foundation.wikimedia.org', 'wikimania' => 'wikimania.wikimedia.org', 'testcommons' => 'test-commons.wikimedia.org',
         'testwikidata' => 'test.wikidata.org', 'test' => 'test.wikipedia.org', 'test2' => 'test2.wikipedia.org',
     ];
+    private const RENAMED = ['be-x-old' => 'be-tarask'];
     private const HOST = '/^(?:[a-z0-9-]+\.(?:wikipedia|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikimedia)'
         . '|(?:www|test)\.wikidata|www\.mediawiki|www\.wikifunctions|wikisource)\.org$/';
 
@@ -33,14 +35,16 @@ class Wiki
     public static function find(string $text): self
     {
         $text = strtolower(trim($text));
-        if (preg_match('~^(?:https?:)?//([^/]+)~', $text, $m)) {
+        if (preg_match('~^(?:https?:)?//([^/?#:]+)~', $text, $m)) {
             $text = $m[1];
         }
         $text = preg_replace(['~/.*$~', '/^(.+)\.m\.(?=\w+\.org$)/'], ['', '$1.'], $text);
         $host = $text;
         if (!str_contains($text, '.')) {
+            // the names from the database, like be_x_oldwiki
             $text = str_replace('_', '-', $text);
             $name = preg_replace('/wiki$/', '', $text);
+            $name = self::RENAMED[$name] ?? $name;
             $host = self::SPECIAL[$name] ?? null;
             foreach (self::PROJECTS as $project) {
                 if (str_ends_with($text, $project) && $text !== $project) {
@@ -55,11 +59,22 @@ class Wiki
         return new self($host);
     }
 
+    /** the page of a link, also from index.php?title=... */
+    public static function title(string $link): string
+    {
+        $link = trim($link);
+        if (preg_match('~^(?:https?:)?//[^?#]*\?(?:[^#]*&)?title=([^&#]+)~', $link, $m)) {
+            return urldecode($m[1]);
+        }
+        return preg_match('~^(?:https?:)?//[^/]+(/[^?#]*)?~', $link, $m) ? rawurldecode($m[1] ?? '') : ltrim(preg_replace('~[?#].*$~', '', ltrim($link, '#')));
+    }
+
     /** number of a filter from "79", "global-79" or a link to it */
     public static function filterId(string $text): int
     {
-        $text = preg_replace('~[?#].*$|/item/.*$~', '', trim($text));
-        return preg_match('~(\d+)\D*$~', $text, $m) ? (int)$m[1] : 0;
+        $text = self::title($text);
+        // history/79/item/5 and history/79/diff/prev/5 are about 79
+        return !str_contains($text, '/examine/') && preg_match('~/history/(\d+)|(\d+)\D*$~', $text, $m) ? (int)end($m) : 0;
     }
 
     public function url(string $title): string
@@ -254,7 +269,7 @@ class Wiki
         if (!$revision) {
             throw new WikiError(I18n::t('wiki-no-edit', (string)$id));
         }
-        $edit = $this->edits([$revision])[0];
+        $edit = $this->edits([$revision])[0] ?? throw new WikiError(I18n::t('wiki-hidden-edit', (string)$id));
         $first = $this->get(['action' => 'query', 'prop' => 'revisions', 'pageids' => $revision['page']['id'], 'rvprop' => 'user|timestamp', 'rvdir' => 'newer', 'rvlimit' => 1]);
         $first = $first['query']['pages'][0]['revisions'][0] ?? null;
         $time = strtotime($revision['timestamp']);

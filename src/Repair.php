@@ -153,7 +153,7 @@ class Repair
         return in_array($token->type, ['id', 'string', 'int', 'float'], true) || $token->is('punct', '(') || $token->is('op', '!');
     }
 
-    /** is the innermost open bracket the one of a function */
+    /** is the innermost open bracket the one of a function or a list */
     private static function inCall(string $code, int $pos): bool
     {
         $open = [];
@@ -162,7 +162,10 @@ class Repair
             foreach ((new Tokenizer())->tokenize(substr($code, 0, $pos)) as $token) {
                 if ($token->is('punct', '(')) {
                     $open[] = $last?->type === 'id';
-                } elseif ($token->is('punct', ')')) {
+                } elseif ($token->is('punct', '[')) {
+                    // [1, 2] is a list, a[1] is not
+                    $open[] = !$last || $last->type !== 'id' && !$last->is('punct', ')') && !$last->is('punct', ']');
+                } elseif ($token->is('punct', ')') || $token->is('punct', ']')) {
                     array_pop($open);
                 }
                 $last = $token;

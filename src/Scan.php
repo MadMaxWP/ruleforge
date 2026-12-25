@@ -34,7 +34,7 @@ class Scan
                 continue;
             }
             $code = $filter['pattern'];
-            $problems = Lint::check($code, (bool)($filter['enabled'] ?? true));
+            $problems = Lint::check($code, $filter['enabled'] ?? true ? $code : '');
             $row = [
                 'wiki' => $wiki->host,
                 'id' => $filter['id'],

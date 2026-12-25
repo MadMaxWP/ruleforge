@@ -60,6 +60,15 @@ class Traps
         return $node->isString() || $node->isNumber();
     }
 
+    /** !a like "b" is !(a like "b"), but !a == "b" would be (!a) == "b" */
+    private function alone(Node $node, string $text): string
+    {
+        $code = preg_replace('~/\*.*?\*/~s', ' ', substr($this->filter->code, 0, $node->start));
+        $after = ltrim(preg_replace('~/\*.*?\*/~s', ' ', substr($this->filter->code, $node->end)));
+        $free = preg_match('/(?:^|[(,;&|?]|:=?|\bthen|\belse|\bif)\s*$/', $code) && preg_match('/^(?:$|[),;&|?:]|then\b|else\b|end\b)/', $after);
+        return $free || $node->brackets ? $text : "($text)";
+    }
+
     /** x == ("a" | "b") */
     private function grouped(Node $node): void
     {
@@ -168,10 +177,23 @@ class Traps
                 $this->add('hint', 'hint-pipe', [], $word, $node->op === 'contains_all' ? null : $edit);
             }
         }
+        // the extension puts one backslash too many before these, so they are never found. inside [ ] they work
         if ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString()
+            && preg_match('/[\\\\^$(){}=!<>|:#]/', preg_replace('/\[[^\]]*\]/', '', $right->value()), $m)
+        ) {
+            // \* was meant as a real star
+            $regex = preg_replace_callback('/\[!?[^\]]*\]|\\\\.|./us', static fn ($m) => match (true) {
+                $m[0] === '*' => '.*',
+                $m[0] === '?' => '.',
+                strlen($m[0]) > 1 && $m[0][0] === '[' => str_replace('[!', '[^', $m[0]),
+                default => preg_replace('/\\\\(?=[:=!<>#-])/', '', preg_quote(substr($m[0], strlen($m[0]) > 1 && $m[0][0] === '\\' ? 1 : 0))),
+            }, $right->value());
+            $regex = preg_replace(['/^\^\.\*/', '/\.\*\$$/'], '', "^$regex$");
+            $this->add('warning', 'warning-like-signs', [$node->op, $m[0]], $right, $regex === '' ? null : [[$node->innerStart, $node->innerEnd, $this->text($left) . ' rlike ' . Tokenizer::quoteRegex($regex)]]);
+        } elseif ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString()
             && $left->isVar() && $this->filter->type($left) === 'string' && !preg_match('/[*?\[\]\\\\]/', $right->value())
         ) {
-            $this->add('hint', 'hint-like-plain', [$node->op], $node, [[$node->innerStart, $node->innerEnd, $this->text($left) . ' == ' . $this->text($right)]], true);
+            $this->add('hint', 'hint-like-plain', [$node->op], $node, [[$node->innerStart, $node->innerEnd, $this->alone($node, $this->text($left) . ' == ' . $this->text($right))]], true);
         }
     }
 

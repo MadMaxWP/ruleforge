@@ -243,6 +243,43 @@ foreach ([
     same([false, true], [in_array($key, array_column(Lint::check($fine), 'key'), true), in_array($key, array_column(Lint::check($wrong), 'key'), true)], "$key only where it is right");
 }
 same(false, in_array('hint-lines', array_column(Lint::check('added_lines irlike "^#(?:виж|redirect)\s*\[\["'), 'key'), true), 'redirect in another language');
+foreach ([
+    'https://meta.wikimedia.org/wiki/Special:AbuseFilter/history/79/diff/prev/13354' => 79,
+    'https://en.wikipedia.org/w/index.php?title=Special%3AAbuseFilter%2F79&uselang=hi' => 79,
+    'https://hi.wikipedia.org/wiki/विशेष:दुरुपयोग_फ़िल्टर/29#rules' => 29,
+    'https://test2.wikipedia.org/wiki/Special:AbuseFilter' => 0,
+    '#79' => 79,
+] as $link => $id) {
+    same($id, Wiki::filterId($link), "number in $link");
+}
+foreach (['be_x_oldwiki' => 'be-tarask.wikipedia.org', 'brwikimedia' => 'br.wikimedia.org', 'wikidatawiki' => 'www.wikidata.org', 'https://en.wikipedia.org?x' => 'en.wikipedia.org'] as $name => $host) {
+    same($host, Wiki::find($name)->host, "wiki $name");
+}
+// a wiki knows the names it saved, not the ones typed after that
+same(['error-unknown-variable-close'], array_column(Lint::check('user_agee == 1', 'brand_new_thing == 1'), 'key'), 'typo in a saved filter');
+same('brand_new_thing == 1', Lint::fix('brand_new_thing == 1', 'brand_new_thing == 1')['code'], 'fix all leaves new names alone');
+$like = static fn ($code) => Lint::apply($code, Lint::check($code)[0]['fix']['edits'] ?? []);
+same('page_prefixedtitle rlike "^User:A/"', $like('page_prefixedtitle like "User:A/*"'), 'like with a colon');
+same('added_lines rlike "\\{\\{subst:[a-z]\\}\\}$"', $like('added_lines like "*{{subst:[a-z]}}"'), 'like with brackets');
+same('summary rlike "^/\\*.*\\*/$"', $like('summary like "/\**\*/"'), 'like with a real star');
+same([], Lint::check('summary like "*[(]a[)]*"'), 'like with signs inside [ ]');
+same('!(user_name == "a")', Lint::fix('!user_name like "a"')['code'], 'fix after a !');
+same('page_id == 1 & user_name == "a"', Lint::fix('page_id == 1 & user_name like "a"')['code'], 'no brackets without a reason');
+same('equals_to_any(page_namespace, null, 0)', Builder::rules(Opener::form('equals_to_any(page_namespace, null, 0)'))['rules'], 'null in a list');
+same('["a", "b"]', str_replace("\n", ' ', Ruleforge\Repair::all("[\"a\"\n\"b\"]")), 'comma in a list');
+same(true, in_array('editsemiprotected', Tester::own(['groups' => '*, user, autoconfirmed'])['user_rights'], true), 'rights of a made up user');
+$pages = Wiki::$fake;
+Wiki::$fake = static fn ($host, $params) => match (true) {
+    isset($params['revids']) => ['query' => ['pages' => [['pageid' => 1, 'ns' => 0, 'title' => 'A', 'revisions' => [['revid' => 5, 'parentid' => 0, 'user' => 'A', 'timestamp' => '2026-01-01T00:00:00Z', 'slots' => ['main' => ['texthidden' => true]]]]]]]],
+    default => [],
+};
+try {
+    Wiki::find('enwiki')->edit(5);
+    same(true, false, 'hidden edit');
+} catch (WikiError $error) {
+    same(I18n::t('wiki-hidden-edit', '5'), $error->getMessage(), 'hidden edit');
+}
+Wiki::$fake = $pages;
 same('equals_to_any(page_id, 12, 34)', Lint::apply('contains_any(page_id, "12", "34")', Lint::check('contains_any(page_id, "12", "34")')[0]['fix']['edits']), 'fix for a part of a number');
 same(true, Opener::form('/* nothing */')['notes'], 'only a comment');
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
@@ -306,7 +343,7 @@ same(['none', 'code'], [$opened['items'][0]['match'], $opened['items'][1]['subje
 same(2, $opened['items'][0]['items'][1]['value'], 'hours');
 
 // a filter that is saved on a wiki can be ahead of us
-same(['hint-unknown-variable'], array_column(Lint::check('brand_new_thing == 1', true), 'key'), 'unknown variable');
+same(['hint-unknown-variable'], array_column(Lint::check('brand_new_thing == 1', 'brand_new_thing == 2'), 'key'), 'unknown variable');
 
 // diff and variables
 same([[' ', 'a'], ['-', 'b'], ['+', 'c'], [' ', 'd']], Diff::lines("a\nb\nd", "a\nc\nd"), 'diff');

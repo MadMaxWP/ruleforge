@@ -157,6 +157,7 @@ class Builder
                 $picked = array_map(static fn ($v) => is_numeric($v) ? (int)$v : $v, array_values((array)$value));
                 // a wiki can have namespaces of its own
                 $picked = array_filter($picked, static fn ($v) => $name === 'page_namespace' ? is_int($v) : in_array($v, $subject['values'], true));
+                $picked = array_values($picked);
                 if (!$picked) {
                     return '';
                 }
