@@ -1,0 +1,261 @@
+{
+	"links": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "http://\nhttps://",
+				"loose": "case",
+				"fresh": true
+			}
+		],
+		"match": "all"
+	},
+	"blank": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "old_size",
+				"op": "more",
+				"value": 500
+			},
+			{
+				"subject": "new_size",
+				"op": "less",
+				"value": 50
+			}
+		],
+		"match": "all"
+	},
+	"remove": {
+		"items": [
+			{
+				"subject": "user_editcount",
+				"op": "less",
+				"value": 50
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "edit_delta",
+				"op": "shrank",
+				"value": 5000
+			},
+			{
+				"subject": "summary",
+				"op": "none",
+				"value": "revert\nundo\nredirect",
+				"loose": "case"
+			}
+		],
+		"match": "all"
+	},
+	"words": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "badword\nanother bad word",
+				"loose": "spaced",
+				"fresh": true
+			}
+		],
+		"match": "all"
+	},
+	"repeat": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "([^\\s=\\-*#:|])\\1{9,}",
+				"loose": "case"
+			}
+		],
+		"match": "all"
+	},
+	"caps": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "(?:\\p{Lu}[\\s!]*){20,}",
+				"loose": "exact"
+			}
+		],
+		"match": "all"
+	},
+	"refs": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "more_removed",
+				"op": "",
+				"value": "<ref"
+			},
+			{
+				"subject": "summary",
+				"op": "none",
+				"value": "revert\nundo",
+				"loose": "case"
+			}
+		],
+		"match": "all"
+	},
+	"phone": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "\\+\\d[\\d\\s().-]{7,}\\d",
+				"loose": "exact"
+			}
+		],
+		"match": "all"
+	},
+	"short": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "page_new",
+				"op": "yes"
+			},
+			{
+				"subject": "new_size",
+				"op": "less",
+				"value": 200
+			},
+			{
+				"subject": "new_wikitext",
+				"op": "none",
+				"value": "#redirect\n{{",
+				"loose": "case"
+			}
+		],
+		"match": "all"
+	},
+	"fast": {
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "page_new",
+				"op": "yes"
+			}
+		],
+		"then": {
+			"throttle": true,
+			"times": 5,
+			"seconds": 600,
+			"by": [
+				"user"
+			]
+		},
+		"match": "all"
+	},
+	"name": {
+		"items": [
+			{
+				"subject": "action",
+				"op": "is",
+				"value": [
+					"createaccount",
+					"autocreateaccount"
+				]
+			},
+			{
+				"subject": "account_name",
+				"op": "any",
+				"value": "badword\nadmin",
+				"loose": "lookalike"
+			}
+		],
+		"match": "all"
+	}
+}
