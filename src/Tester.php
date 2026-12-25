@@ -195,44 +195,85 @@ class Tester
                 'join' => $group ? $inner->op : '',
                 'not' => $group && $part->type === 'not',
                 'items' => $group ? self::parts($filter, $inner, $evaluator, $spare, $depth + 1, $short) : [],
-                'values' => $group || $short ? [] : self::values($filter, $inner, $seen),
+                'values' => $group || $short ? [] : self::values($inner, $seen),
                 'found' => $group || $short ? [] : Found::in($inner, $seen),
             ];
         }
         return $rows;
     }
 
-    /** what the variables, counts and lengths of a check were */
-    private static function values(Filter $filter, Node $node, array $seen): array
+    /**
+     * what a check looked at, as short as possible
+     * @return array{0: ?string, 1: string}[] name and value. no name when both sides of a comparison are there
+     */
+    private static function values(Node $node, array $seen): array
     {
-        $values = [];
-        foreach ($node->walk() as $part) {
-            $value = $seen[spl_object_id($part)] ?? null;
-            if (!$value) {
-                continue;
-            }
-            if ($part->isVar() && $part->type === 'atom') {
-                $values[$part->name()] = self::short($value->native());
-            } elseif ($part !== $node && in_array($part->type, ['call', 'sum', 'mul', 'index'], true)
-                && (in_array($value->type, ['int', 'float'], true) || in_array($part->op, ['norm', 'ccnorm'], true))) {
-                $values[mb_strimwidth(preg_replace('/\s+/', ' ', $part->source($filter->code)), 0, 80, '…')] = self::short($value->native());
+        $value = static fn (Node $part) => $seen[spl_object_id($part)] ?? null;
+        if ($node->type === 'compare') {
+            [$left, $right] = $node->children;
+            $sides = [$value($left), $value($right)];
+            if ($sides[0] && $sides[1] && !($left->isVar() && $right->isLiteral()) && !($right->isVar() && $left->isLiteral())) {
+                $texts = array_map(static fn ($side) => $side->type === 'string' ? '"' . $side->data . '"' : self::short($side->native()), $sides);
+                if (max(array_map(mb_strlen(...), $texts)) <= 40) {
+                    return [[null, "$texts[0] $node->op $texts[1]"]];
+                }
             }
         }
-        return $values;
+        $values = [];
+        foreach ($node->walk() as $part) {
+            if ($part->isVar() && $part->type === 'atom' && $value($part)) {
+                $values[$part->name()] = [$part->name(), self::short($value($part)->native(), 80, str_contains($part->name(), 'lines') ? ' ↵ ' : ', ')];
+            } elseif (in_array($part->op, ['norm', 'ccnorm'], true) && $value($part)) {
+                $values["$part->op()"] ??= ["$part->op()", self::short($value($part)->native(), 80)];
+            }
+        }
+        return array_values($values);
     }
 
-    private static function short(mixed $value, int $length = 120): string
+    private static function short(mixed $value, int $length = 120, string $between = ' ↵ '): string
     {
-        $text = is_array($value) ? implode(' ↵ ', array_map(static fn ($item) => is_scalar($item) ? (string)$item : '…', $value))
+        $text = is_array($value) ? implode($between, array_map(static fn ($item) => is_scalar($item) ? (string)$item : '…', $value))
             : (is_string($value) ? $value : strtolower(var_export($value, true)));
         return mb_strimwidth(mb_scrub($text), 0, $length, '…');
     }
 
-    /** every variable of an edit, cut to a size that fits a page. @return array<string, string> */
+    /**
+     * every variable of an edit, by group
+     * @return array<string, array{rows: array<string, array{0: string, 1: string}>, empty: string[]}> value and a note
+     */
     private static function shown(array $vars): array
     {
-        ksort($vars);
-        return array_map(static fn ($value) => self::short(is_array($value) ? array_values($value) : $value, 600), $vars);
+        $groups = array_fill_keys(['general', 'user', 'page', 'moved_from', 'moved_to', 'account', 'file', 'change'], ['rows' => [], 'empty' => []]);
+        $order = array_flip(array_keys(Catalog::variables()));
+        uksort($vars, static fn ($a, $b) => ($order[$a] ?? 999) <=> ($order[$b] ?? 999));
+        foreach ($vars as $name => $value) {
+            $group = Catalog::variable($name)['group'] ?? 'general';
+            if ($value === '' || $value === [] || $value === null) {
+                $groups[$group]['empty'][] = $name;
+                continue;
+            }
+            $base = $name === 'new_pst' ? 'new_wikitext' : preg_replace('/_pst$/', '', $name);
+            $note = match (true) {
+                $base !== $name && ($vars[$base] ?? null) === $value => I18n::t('test-same', $base),
+                $name === 'timestamp' && is_numeric($value) => gmdate('Y-m-d H:i', (int)$value) . ' UTC',
+                str_ends_with($name, '_age') && is_numeric($value) && $value > 0 => self::age((int)$value),
+                $name === 'page_namespace' && is_numeric($value) && isset(I18n::all()["namespace-$value"]) => I18n::t("namespace-$value"),
+                default => '',
+            };
+            $text = $base !== $name && $note !== '' ? '' : self::short($value, 3000, str_contains($name, 'lines') ? "\n" : ', ');
+            $groups[$group]['rows'][$name] = [$text, $note];
+        }
+        return array_filter($groups, static fn ($group) => $group['rows'] || $group['empty']);
+    }
+
+    private static function age(int $seconds): string
+    {
+        foreach (['day' => 86400, 'hour' => 3600, 'minute' => 60] as $unit => $length) {
+            if ($seconds >= $length) {
+                return I18n::t("time-$unit", number_format(intdiv($seconds, $length)));
+            }
+        }
+        return I18n::t('time-second', $seconds);
     }
 
     /**

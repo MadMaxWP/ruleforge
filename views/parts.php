@@ -92,7 +92,8 @@ function code(string $code, string $id): void
 function difference(array $lines, bool $short = false, bool $numbers = false): void
 {
     $near = [];
-    $html = array_map(static fn ($line) => e($line[1]), $lines);
+    // whole paragraphs are one line in wikitext, too long when they didn't change
+    $html = array_map(static fn ($line) => e($short && $line[0] === ' ' ? mb_strimwidth($line[1], 0, 150, '…') : $line[1]), $lines);
     $mark = static fn ($pieces) => implode('', array_map(static fn ($piece) => $piece[0] ? '<b>' . e($piece[1]) . '</b>' : e($piece[1]), $pieces));
     for ($i = 0; $i < count($lines); $i++) {
         if ($lines[$i][0] === ' ') {

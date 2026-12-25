@@ -307,7 +307,9 @@ same([true, false, false], array_column($one['parts'], 'needed'), 'needed checks
 same([true, false, false], array_column($one['parts'], 'decided'), 'checks that decided');
 same(1, $one['conditions'], 'conditions without the extra checks');
 same('buy  now', $one['parts'][1]['found'][0][1], 'found text');
-same('3', $one['parts'][2]['values']['rcount("a", summary)'], 'value of a count');
+same([[null, '3 > 1']], $one['parts'][2]['values'], 'value of a count');
+same([['page_namespace', '0']], $one['parts'][0]['values'], 'value of a variable');
+same(['summary'], array_values(array_intersect(['summary', 'action'], Tester::one('true', Tester::own([]))['vars']['change']['empty'])), 'empty variables');
 same('गाली', Tester::one('added_lines contains "गाली"', Tester::own(['new' => str_repeat('यह ', 40) . 'गाली' . str_repeat(' है', 40)]))['parts'][0]['found'][0][1], 'found text in hindi');
 $log = Tester::pasted('{"query":{"abuselog":[{"id":7,"title":"T","details":{"action":"move","moved_from_title":"A","oops<":"x","user_groups":[["x"]]}}]}}', Wiki::find('hiwiki'));
 same([['action' => 'move', 'moved_from_title' => 'A'], 'T'], [$log['vars'], $log['title']], 'pasted log entry');

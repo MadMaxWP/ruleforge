@@ -67,14 +67,40 @@ footer p { margin: 0 0 3px; }
 .edits del { background: #f2dede; }
 .edits ins { background: #dff0d8; text-decoration: none; }
 
-.words, .results { padding-inline-start: 20px; }
-.words li, .results li, .rates li { margin: 5px 0; }
-.results, .rates { list-style: none; padding-inline-start: 0; }
-.results .results, .rates .rates { padding-inline-start: 20px; }
+.words { padding-inline-start: 20px; }
+.words li, .rates li { margin: 5px 0; }
+.rates { list-style: none; padding-inline-start: 0; }
+.rates .rates { padding-inline-start: 20px; }
 .details:has(.decided:checked) .minor { display: none; }
-.found { overflow-wrap: anywhere; }
+.found { display: block; overflow-wrap: anywhere; }
+.decide { margin: 10px 15px; }
+.checks, .vars { margin-bottom: 0; }
+.checks > thead > tr > th:first-child, .checks > tbody > tr > td:first-child { padding-inline-start: 15px; }
+.checks th:first-child, .checks td:first-child:not([colspan]) { width: 1%; white-space: nowrap; }
+.checks th:nth-child(2) { width: 55%; }
+.checks code { background: none; padding: 0; }
+.checks .not-needed > td { opacity: .65; }
+.checks > tbody > .depth-1 > td:first-child { padding-inline-start: 35px; }
+.checks > tbody > .depth-2 > td:first-child { padding-inline-start: 55px; }
+.checks > tbody > .depth-3 > td:first-child, .checks > tbody > .depth-4 > td:first-child, .checks > tbody > .depth-5 > td:first-child { padding-inline-start: 75px; }
+.vars th { width: 260px; font-weight: normal; }
+.vars th code { background: none; padding: 0; }
+.vars td { overflow-wrap: anywhere; }
+.vars > tbody > tr > th, .vars > tbody > tr > td { padding: 5px 15px; }
+.vars details { margin: 0; }
+@media (max-width: 767px) {
+    .checks thead { display: none; }
+    .checks tr { display: block; border-top: 1px solid #ddd; padding: 6px 0; }
+    .checks > tbody > tr > td { display: block; width: auto; border: 0; padding: 2px 15px; }
+    .checks > tbody > .depth-1 > td { padding-inline-start: 35px; }
+    .checks > tbody > .depth-2 > td { padding-inline-start: 50px; }
+    .checks > tbody > .depth-3 > td, .checks > tbody > .depth-4 > td, .checks > tbody > .depth-5 > td { padding-inline-start: 65px; }
+    .vars th, .vars td { display: block; width: auto; }
+    .vars > tbody > tr > th { padding-bottom: 0; }
+    .vars > tbody > tr > td { border: 0; padding-top: 0; }
+    [data-theme="dark"] .checks tr { border-color: #444; }
+}
 mark { padding: 0 1px; }
-.table-responsive > .table > tbody > tr > td.value { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rates strong { display: inline-block; min-width: 40px; }
 .marked { white-space: pre-wrap; }
 

@@ -8,40 +8,51 @@ require_once __DIR__ . '/parts.php';
 
 $spaces = Builder::subjects()['page']['page_namespace']['values'];
 
-$found = static function (array $rows): void {
+$found = static function (array $rows, bool $label = true): void {
     foreach ($rows as [$before, $match, $after]) {
-        echo '<br><small class="found"><span class="text-muted">' . I18n::h('test-found') . '</span> <bdi>' . e($before) . '<mark>' . e($match) . '</mark>' . e($after) . '</bdi></small>';
+        echo '<small class="found">' . ($label ? '<span class="text-muted">' . I18n::h('test-found') . '</span> ' : '') . '<bdi>' . e($before) . '<mark>' . e($match) . '</mark>' . e($after) . '</bdi></small>';
     }
 };
 
-$tree = function (array $parts) use (&$tree, $found): void {
-    echo '<ul class="results">';
+$group = static fn (array $part) => $part['join'] === '&'
+    ? I18n::h($part['not'] ? 'explain-group-not-all' : 'explain-group-all')
+    : I18n::h($part['not'] ? 'explain-group-not-any' : 'explain-group-any');
+
+// one row for every check, the ones inside a group are moved in
+$checks = function (array $parts, int $depth = 0) use (&$checks, $found, $group): void {
+    $reached = true;
     foreach ($parts as $part) {
-        $class = $part['result'] === null ? 'skipped' : ($part['result'] ? 'true' : 'false');
-        echo '<li' . ($part['decided'] ? '' : ' class="minor"') . '><span class="label label-' . ($part['needed'] ? ['true' => 'success', 'false' => 'danger', 'skipped' => 'default'][$class] : 'default') . '">'
-            . I18n::h($part['needed'] || $class === 'skipped' ? "test-$class" : "test-skipped-$class") . '</span> ';
-        if ($part['join']) {
-            echo ($part['not'] ? I18n::h('test-not') . ' ' : '') . I18n::h($part['join'] === '&' ? 'make-all' : 'make-any');
-            $tree($part['items']);
-        } else {
-            echo '<code dir="ltr">' . e($part['code']) . '</code>';
-            foreach ($part['values'] as $name => $value) {
-                echo '<br><small class="text-muted" dir="ltr">' . e($name) . ' = ' . e($value === '' ? '""' : $value) . '</small>';
-            }
-            $found($part['found']);
+        if ($depth === 0 && $reached && !$part['needed']) {
+            $reached = false;
+            echo '<tr class="minor"><td colspan="3" class="text-muted">' . I18n::h('test-not-reached') . "</td></tr>\n";
         }
-        echo "</li>\n";
+        $class = $part['result'] === null ? 'skipped' : ($part['result'] ? 'true' : 'false');
+        $color = $part['needed'] ? ['true' => 'success', 'false' => 'danger', 'skipped' => 'default'][$class] : 'default';
+        echo '<tr class="depth-' . $depth . ($part['decided'] ? '' : ' minor') . ($part['needed'] ? '' : ' not-needed') . '"><td><span class="label label-' . $color . '">' . I18n::h("test-$class") . '</span></td>';
+        if ($part['join']) {
+            echo '<td colspan="2">' . $group($part) . "</td></tr>\n";
+            $checks($part['items'], $depth + 1);
+            continue;
+        }
+        echo '<td><code dir="ltr">' . e($part['code']) . '</code></td><td>';
+        if ($part['found']) {
+            $found($part['found'], false);
+        } else {
+            foreach ($part['values'] as [$name, $value]) {
+                echo '<small class="found"><bdi>' . ($name === null ? '' : '<span class="text-muted">' . e($name) . ' =</span> ') . ($value === '' ? '<em>' . I18n::h('test-empty') . '</em>' : e($value)) . '</bdi></small>';
+            }
+        }
+        echo "</td></tr>\n";
     }
-    echo '</ul>';
 };
 
-$rates = function (array $parts) use (&$rates): void {
+$rates = function (array $parts) use (&$rates, $group): void {
     echo '<ul class="rates">';
     foreach ($parts as $part) {
         $share = $part['known'] ? (int)round($part['true'] * 100 / $part['known']) : 0;
         echo '<li><strong>' . $share . '%</strong> <progress max="100" value="' . $share . '"></progress> ';
         if ($part['join']) {
-            echo ($part['not'] ? I18n::h('test-not') . ' ' : '') . I18n::h($part['join'] === '&' ? 'make-all' : 'make-any');
+            echo $group($part);
             $rates($part['items']);
         } else {
             echo '<code dir="ltr">' . e($part['code']) . '</code>';
@@ -211,37 +222,60 @@ $edits = static function (array $rows) use ($found): void {
 <?php endif ?>
     <div class="panel panel-default">
         <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('test-details') ?></h2></div>
-        <div class="panel-body details">
+        <div class="details">
 <?php if (count($one['parts']) > 1) : ?>
-            <div class="checkbox"><label><input type="checkbox" class="decided"> <?= I18n::h('test-decided') ?></label></div>
+            <div class="checkbox decide"><label><input type="checkbox" class="decided"> <?= I18n::h('test-decided') ?></label></div>
 <?php endif ?>
-<?php $tree($one['parts']) ?>
-            <p class="text-muted"><?= I18n::h('test-conditions', $one['conditions']) ?></p>
+            <table class="table checks">
+                <thead><tr><th><?= I18n::h('test-result') ?></th><th><?= I18n::h('test-check') ?></th><th><?= I18n::h('test-looked') ?></th></tr></thead>
+                <tbody>
+<?php $checks($one['parts']) ?>
+                </tbody>
+            </table>
+        </div>
+        <div class="panel-footer text-muted">
+            <?= I18n::h('test-conditions', $one['conditions']) ?>
 <?php if ($one['missing']) : ?>
-            <p class="text-muted"><?= I18n::h('test-missing', implode(', ', $one['missing'])) ?></p>
+            <br><?= I18n::h('test-missing', implode(', ', $one['missing'])) ?>
 <?php endif ?>
 <?php if (!isset($edit['log'])) : ?>
-            <p class="text-muted"><?= I18n::h('test-note') ?></p>
+            <br><?= I18n::h('test-note') ?>
 <?php endif ?>
         </div>
     </div>
 <?php if ($one['diff'] && $on !== 'own') : ?>
-    <details>
-        <summary><?= I18n::h('test-diff') ?></summary>
+    <h2><?= I18n::h('test-diff') ?></h2>
 <?php difference(array_slice($one['diff'], 0, 3000), true) ?>
-    </details>
 <?php endif ?>
     <details>
         <summary><?= I18n::h('test-vars') ?></summary>
-        <div class="table-responsive">
-        <table class="table table-condensed">
-            <tbody>
-<?php foreach ($one['vars'] as $name => $value) : ?>
-                <tr><th scope="row"><code><?= e($name) ?></code></th><td class="value"><bdi><?= e($value) ?></bdi></td></tr>
+<?php foreach ($one['vars'] as $name => $vars) : ?>
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title"><?= I18n::h("vars-$name") ?></h3></div>
+            <table class="table vars">
+                <tbody>
+<?php foreach ($vars['rows'] as $name => [$value, $note]) : ?>
+                    <tr>
+                        <th scope="row"><code><?= e($name) ?></code></th>
+                        <td>
+<?php if (mb_strlen($value) > 160 || substr_count($value, "\n") > 3) : ?>
+                            <details><summary><bdi><?= e(mb_strimwidth(strtr($value, "\n", ' '), 0, 100, '…')) ?></bdi></summary><div class="marked"><bdi><?= e($value) ?></bdi></div></details>
+<?php elseif ($value !== '') : ?>
+                            <bdi class="marked"><?= e($value) ?></bdi>
+<?php endif ?>
+<?php if ($note !== '') : ?>
+                            <small class="text-muted"><?= $value === '' ? I18n::html($note) : '(' . I18n::html($note) . ')' ?></small>
+<?php endif ?>
+                        </td>
+                    </tr>
 <?php endforeach ?>
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+<?php if ($vars['empty']) : ?>
+            <div class="panel-footer text-muted"><?= I18n::h('test-vars-empty', implode(', ', $vars['empty'])) ?></div>
+<?php endif ?>
         </div>
+<?php endforeach ?>
     </details>
 <?php endif ?>
 
