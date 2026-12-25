@@ -2,7 +2,7 @@
 
 require __DIR__ . '/../bootstrap.php';
 
-use Ruleforge\{Builder, Explain, Filter, Formatter, I18n, Lint, Load, Optimizer, Regex, Repair, SyntaxError, WikiError};
+use Ruleforge\{Builder, Explain, Filter, Formatter, I18n, Lint, Load, Move, Optimizer, Regex, Repair, SyntaxError, WikiError};
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -47,6 +47,7 @@ try {
             'empty' => $built['empty'],
             'explain' => ['lines' => patterns($words['lines']), 'setup' => patterns($words['setup'])] + $words,
             'problems' => Lint::check($built['rules']),
+            'everywhere' => !empty($input['then']['global']) ? [...Move::everywhere($built['rules']), ...(!empty($input['then']['block']) ? [I18n::t('global-block')] : [])] : [],
             'import' => Builder::import($built['rules'], $text('name') !== '' ? $text('name') : I18n::t('make-name-placeholder'), '', is_array($input['then'] ?? null) ? $input['then'] : []),
         ]);
     }

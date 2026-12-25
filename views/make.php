@@ -60,6 +60,8 @@ require __DIR__ . '/data.php';
                 <label for="name"><?= I18n::h('make-name') ?></label>
                 <input type="text" class="form-control" id="name" value="<?= e($filter) ?>" placeholder="<?= I18n::h('make-name-placeholder') ?>" maxlength="200">
             </div>
+            <div class="checkbox"><label><input type="checkbox" id="global"<?= $source['global'] ?? false ? ' checked' : '' ?>> <?= I18n::h('make-global') ?></label></div>
+            <ul id="everywhere"></ul>
             <p><?= I18n::h('make-import-help') ?></p>
             <div class="form-group">
                 <textarea class="form-control rules" id="import" rows="4" dir="ltr" readonly aria-label="<?= I18n::h('make-import') ?>"></textarea>

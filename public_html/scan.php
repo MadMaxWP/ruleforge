@@ -10,7 +10,7 @@ $results = [];
 $messages = [];
 foreach (array_slice(array_unique(preg_split('/[\s,]+/', $wikis, -1, PREG_SPLIT_NO_EMPTY)), 0, 5) as $name) {
     try {
-        $results[] = Scan::run(Wiki::find($name), $all);
+        $results[] = Scan::run(Wiki::find($name), $all, strtolower($name) === 'global');
     } catch (WikiError $error) {
         $messages[] = ['danger', I18n::html($error->getMessage())];
     }

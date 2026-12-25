@@ -265,6 +265,18 @@ foreach (['example.com', 'https://en.wikipedia.org.example.com/', '127.0.0.1', '
     }
 }
 same(79, Wiki::filterId('https://en.wikipedia.org/wiki/Special:AbuseFilter/history/79/item/13354'), 'filter number');
+same('meta.wikimedia.org', Wiki::find('global')->host, 'global is meta');
+same([false, true], [Wiki::find('enwiki')->runsGlobals(), Wiki::find('hiwiki')->runsGlobals()], 'where global filters run');
+same(2, count(Ruleforge\Move::everywhere('"extendedconfirmed" in user_groups & page_namespace == 118 & "sysop" in user_groups & page_namespace == 0')), 'global filter notes');
+
+// the filters on the help page have no mistakes
+preg_match_all('~<pre>(.*?)</pre>|<td><code>([^<]*)</code></td></tr>~s', file_get_contents(__DIR__ . '/../views/help.php'), $m, PREG_SET_ORDER);
+foreach ($m as $one) {
+    $code = html_entity_decode($one[1] !== '' ? $one[1] : $one[2]);
+    if (!str_starts_with($code, '/*')) {
+        same([], array_filter(Ruleforge\Lint::check($code), static fn ($problem) => $problem['level'] !== 'hint'), "help: $code");
+    }
+}
 
 // every text that is asked for exists
 foreach ([...glob(__DIR__ . '/../src/*.php'), ...glob(__DIR__ . '/../views/*.php'), ...glob(__DIR__ . '/../public_html/*.*')] as $file) {

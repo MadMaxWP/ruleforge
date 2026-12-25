@@ -40,7 +40,7 @@ $target = null;
 if ($to !== '' && $a !== '') {
     try {
         $target = Wiki::find($to);
-        $notes = Move::check($a, $target);
+        $notes = strtolower(trim($to)) === 'global' ? Move::everywhere($a) : Move::check($a, $target);
     } catch (WikiError $error) {
         $messages[] = ['danger', I18n::html($error->getMessage())];
     } catch (SyntaxError $error) {

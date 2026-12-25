@@ -2,7 +2,7 @@
 
 require __DIR__ . '/../bootstrap.php';
 
-use Ruleforge\{Filter, Formatter, I18n, Lint, Load, Optimizer, Repair, SyntaxError, Wiki, WikiError};
+use Ruleforge\{Filter, Formatter, I18n, Lint, Load, Move, Optimizer, Repair, SyntaxError, Wiki, WikiError};
 
 $code = field('rules');
 $wiki = field('wiki');
@@ -63,11 +63,13 @@ if ($data['source']) {
 }
 $data['problems'] = $code === '' ? null : Lint::check($code, (bool)($data['source']['filter']['enabled'] ?? false));
 $data['light'] = null;
+$data['everywhere'] = [];
 $data['readable'] = false;
 if ($code !== '') {
     try {
         $data['readable'] = (new Filter($code))->root !== null;
         $data['light'] = $data['readable'] ? Optimizer::run($code) : null;
+        $data['everywhere'] = $data['source']['global'] ?? false ? Move::everywhere($code) : [];
     } catch (SyntaxError) {
     }
 }

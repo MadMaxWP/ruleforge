@@ -79,6 +79,17 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
     </div>
 <?php endif ?>
 
+<?php if ($everywhere) : ?>
+    <div class="panel panel-default">
+        <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('global-title') ?></h2></div>
+        <ul class="list-group">
+<?php foreach ($everywhere as $note) : ?>
+            <li class="list-group-item"><?= I18n::html($note) ?></li>
+<?php endforeach ?>
+        </ul>
+    </div>
+<?php endif ?>
+
 <?php if ($readable) : ?>
     <div class="panel panel-default">
         <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('words-title') ?></h2></div>

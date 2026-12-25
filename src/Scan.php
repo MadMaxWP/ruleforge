@@ -5,13 +5,15 @@ namespace Ruleforge;
 /** Goes through every public filter of a wiki. */
 class Scan
 {
-    public static function run(Wiki $wiki, bool $all = false): array
+    /** @param bool $global only the global filters, for meta */
+    public static function run(Wiki $wiki, bool $all = false, bool $global = false): array
     {
         $shapes = [];
-        if ($wiki->host !== 'meta.wikimedia.org') {
+        $globals = $wiki->runsGlobals() ? Wiki::globals() : null;
+        if ($globals && !$wiki->isMeta()) {
             try {
-                foreach (Wiki::find('meta')->filters() as $filter) {
-                    if (!empty($filter['pattern']) && ($shape = self::shape($filter['pattern']))) {
+                foreach (Wiki::find('global')->filters() as $filter) {
+                    if (isset($globals[$filter['id']]) && !empty($filter['pattern']) && ($shape = self::shape($filter['pattern']))) {
                         $shapes[$shape] ??= 'global-' . $filter['id'];
                     }
                 }
@@ -24,6 +26,9 @@ class Scan
         $totals = ['filters' => 0, 'hidden' => 0, 'problems' => 0, 'least' => 0, 'most' => 0, 'levels' => ['error' => 0, 'warning' => 0, 'hint' => 0]];
         $heavy = [];
         foreach ($wiki->filters($all) as $filter) {
+            if ($global && $globals && !isset($globals[$filter['id']])) {
+                continue;
+            }
             if (!isset($filter['pattern'])) {
                 $totals['hidden']++;
                 continue;
@@ -35,6 +40,7 @@ class Scan
                 'id' => $filter['id'],
                 'name' => $filter['description'] ?? '',
                 'enabled' => (bool)($filter['enabled'] ?? true),
+                'global' => $wiki->isMeta() && isset($globals[$filter['id']]),
                 'actions' => is_array($filter['actions'] ?? null) ? $filter['actions'] : array_filter(explode(',', (string)($filter['actions'] ?? ''))),
                 'hits' => $filter['hits'] ?? null,
                 'edited' => substr($filter['lastedittime'] ?? '', 0, 10),
@@ -78,7 +84,9 @@ class Scan
             $rows[] = $row;
         }
         uasort($heavy, static fn ($a, $b) => count($b) <=> count($a));
-        return ['wiki' => $wiki->host, 'rows' => $rows, 'totals' => $totals, 'heavy' => $heavy];
+        // these run there too and share the condition limit
+        $also = $wiki->isMeta() ? 0 : count(array_filter($globals ?? []));
+        return ['wiki' => $wiki->host, 'globals' => $also, 'rows' => $rows, 'totals' => $totals, 'heavy' => $heavy];
     }
 
     private static function shape(string $code): ?string

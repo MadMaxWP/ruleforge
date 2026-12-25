@@ -50,6 +50,7 @@
     }
 
     var update = rf.later(function () {
+        then.global = document.getElementById('global').checked;
         return rf.ask({ action: 'build', form: form, then: then, name: document.getElementById('name').value });
     }, function (answer) {
         var has = Boolean(answer.rules);
@@ -66,6 +67,10 @@
         answer.problems.forEach(function (problem) {
             notes.append(el('div', { class: 'alert alert-' + { error: 'danger', warning: 'warning', hint: 'info' }[problem.level] }, rf.rich(problem.text)));
         });
+        var everywhere = document.getElementById('everywhere');
+        everywhere.replaceChildren.apply(everywhere, answer.everywhere.map(function (note) {
+            return el('li', {}, rf.rich(note));
+        }));
         var words = document.getElementById('words');
         words.replaceChildren();
         if (answer.explain.setup.length) {
@@ -352,5 +357,6 @@
         }
     }
     document.getElementById('name').addEventListener('input', update);
+    document.getElementById('global').addEventListener('change', update);
     start();
 }());

@@ -44,6 +44,9 @@ function source(?array $source, ?string $last = null): void
     if (!($filter['enabled'] ?? true)) {
         $more[] = I18n::h('check-disabled');
     }
+    if ($source['global']) {
+        $more[] = I18n::h($source['filter']['enabled'] ?? true ? 'global-runs' : 'global');
+    }
     if ($source['changed']) {
         $more[] = I18n::h('source-changed');
     }

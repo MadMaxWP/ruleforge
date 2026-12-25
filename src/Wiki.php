@@ -11,10 +11,14 @@ class Wiki
         'commons' => 'commons.wikimedia.org', 'meta' => 'meta.wikimedia.org', 'species' => 'species.wikimedia.org',
         'incubator' => 'incubator.wikimedia.org', 'outreach' => 'outreach.wikimedia.org', 'wikidata' => 'www.wikidata.org',
         'mediawiki' => 'www.mediawiki.org', 'wikifunctions' => 'www.wikifunctions.org', 'sources' => 'wikisource.org',
+        'global' => 'meta.wikimedia.org',
         'testwikidata' => 'test.wikidata.org', 'test' => 'test.wikipedia.org', 'test2' => 'test2.wikipedia.org',
     ];
     private const HOST = '/^(?:[a-z0-9-]+\.(?:wikipedia|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikimedia)'
         . '|(?:www|test)\.wikidata|www\.mediawiki|www\.wikifunctions|wikisource)\.org$/';
+
+    /** global filters from meta run on every public wiki but these */
+    private const NO_GLOBALS = ['en.wikipedia.org', 'ja.wikipedia.org'];
 
     /** @var (callable(string, array): array)|null for the tests */
     public static $fake = null;
@@ -115,6 +119,50 @@ class Wiki
             'abfprop' => 'id|description|pattern|actions|hits|lastedittime|flags',
         ]);
         return $reply['query']['abusefilters'][0] ?? null;
+    }
+
+    public function isMeta(): bool
+    {
+        return $this->host === 'meta.wikimedia.org';
+    }
+
+    public function runsGlobals(): bool
+    {
+        return !in_array($this->host, self::NO_GLOBALS, true);
+    }
+
+    /**
+     * the global filters on meta. the api doesn't say which ones are, only the list page does
+     *
+     * @return array<int, bool>|null id => is it on. null when the page can't be read
+     */
+    public static function globals(): ?array
+    {
+        $meta = new self(self::SPECIAL['global']);
+        $key = 'ruleforge:globals';
+        $found = self::$fake || !function_exists('apcu_fetch') ? false : apcu_fetch($key);
+        if ($found !== false) {
+            return $found;
+        }
+        if (self::$fake) {
+            $html = (self::$fake)($meta->host, ['page' => 'Special:AbuseFilter'])['html'] ?? '';
+        } else {
+            $curl = curl_init("https://$meta->host/w/index.php?title=Special:AbuseFilter&limit=500&uselang=en");
+            curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_USERAGENT => self::AGENT, CURLOPT_ENCODING => '', CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20]);
+            $html = (string)curl_exec($curl);
+        }
+        preg_match_all('~_col_af_id"><a[^>]*>(\d+)</a>.*?_col_af_enabled">([^<]*)<~s', $html, $m, PREG_SET_ORDER);
+        $found = [];
+        foreach ($m as [, $id, $status]) {
+            if (str_contains($status, 'Global')) {
+                $found[(int)$id] = str_contains($status, 'Enabled');
+            }
+        }
+        $found = $found ?: null;
+        if (!self::$fake && function_exists('apcu_store')) {
+            apcu_store($key, $found, $found ? 3600 : 120);
+        }
+        return $found;
     }
 
     /** when a filter last matched, null when it can't be told */

@@ -14,6 +14,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
         <label for="wikis"><?= I18n::h('scan-wikis') ?></label>
         <input type="text" class="form-control" id="wikis" name="wikis" value="<?= e($wikis) ?>" placeholder="<?= I18n::h('wiki-placeholder') ?>" autocapitalize="off" autocorrect="off" spellcheck="false" required>
     </div>
+    <p class="help-block"><?= I18n::h('scan-help') ?></p>
     <div class="checkbox"><label><input type="checkbox" name="all" value="1"<?= $all ? ' checked' : '' ?>> <?= I18n::h('scan-all') ?></label></div>
     <p class="buttons"><button type="submit" class="btn btn-primary"><?= I18n::h('scan-button') ?></button></p>
 </form>
@@ -41,6 +42,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php endif ?>
     <?= I18n::h('scan-total', number_format($totals['least']), number_format($totals['most'])) ?>
 </p>
+<?php if ($result['globals']) : ?>
+<p><?= I18n::h('scan-globals', $result['globals']) ?></p>
+<?php endif ?>
 <?php if ($result['heavy']) : ?>
 <details>
     <summary><?= I18n::h('scan-heavy', implode(', ', array_map(static fn ($name, $ids) => $name . ' (' . count($ids) . ')', array_keys($result['heavy']), $result['heavy']))) ?></summary>
@@ -55,6 +59,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php foreach ($result['rows'] as $row) : ?>
     <li class="list-group-item<?= $row['problems'] ? '' : ' fine' ?>">
         <a href="check.php?wiki=<?= e(rawurlencode($row['wiki'])) ?>&amp;id=<?= $row['id'] ?>"><strong><?= $row['id'] ?></strong> <bdi><?= e($row['name']) ?></bdi></a>
+<?php if ($row['global']) : ?>
+        <span class="label label-primary"><?= I18n::h('global') ?></span>
+<?php endif ?>
 <?php if (!$row['enabled']) : ?>
         <span class="label label-default"><?= I18n::h('scan-off') ?></span>
 <?php endif ?>

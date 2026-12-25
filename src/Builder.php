@@ -331,7 +331,8 @@ class Builder
                 'enabled' => false,
                 'deleted' => false,
                 'privacylevel' => self::protects($rules) ? 2 : 0,
-                'global' => false,
+                // only meta looks at this
+                'global' => !empty($then['global']),
             ],
             'actions' => $actions ?: new \stdClass(),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

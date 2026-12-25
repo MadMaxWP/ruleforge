@@ -13,7 +13,7 @@ class Load
             $wiki = $id;
         }
         $number = Wiki::filterId($id);
-        if (str_starts_with($id, 'global-')) {
+        if (preg_match('/\bglobal-\d/', $id)) {
             $wiki = 'meta';
         }
         $from = Wiki::find($wiki === '' ? 'en.wikipedia.org' : $wiki);
@@ -32,7 +32,7 @@ class Load
      * the filter some rules came from, so it isn't forgotten while they are edited
      *
      * @param string $source like en.wikipedia.org/79
-     * @return array{host: string, id: int, url: string, filter: ?array, changed: bool}|null
+     * @return array{host: string, id: int, url: string, filter: ?array, changed: bool, global: bool}|null
      */
     public static function source(string $source, string $code): ?array
     {
@@ -56,6 +56,7 @@ class Load
             'url' => $wiki->url("Special:AbuseFilter/$m[2]"),
             'filter' => $filter,
             'changed' => $filter && trim($filter['pattern']) !== trim($code),
+            'global' => $wiki->isMeta() && isset(Wiki::globals()[(int)$m[2]]),
         ];
     }
 }
