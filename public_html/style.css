@@ -12,9 +12,13 @@ textarea.rules, input.rules, pre { font-family: Menlo, Monaco, Consolas, "Courie
 textarea.rules, pre { tab-size: 4; white-space: pre-wrap; }
 pre { word-break: normal; }
 code { white-space: pre-wrap; }
-summary { cursor: pointer; }
+summary { display: list-item; cursor: pointer; }
 details { margin-bottom: 10px; }
 footer { padding-bottom: 15px; }
+footer p { margin: 0 0 3px; }
+.example { padding-top: 10px; }
+.list-group-item > details { margin: 0; }
+.sample { background: none; padding: 0; color: inherit; }
 
 /* menu, logo and name, then the language and the dark mode button */
 .navbar > .container { position: relative; }
@@ -30,9 +34,13 @@ footer { padding-bottom: 15px; }
     .form-control { font-size: 16px; }
 }
 
+@media (min-width: 768px) and (max-width: 991px) {
+    .navbar-nav > li > a { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+}
+
 @media (min-width: 768px) {
     .loader .btn { margin-top: 25px; }
-    .navbar-collapse { padding-inline-end: 120px; }
+    .navbar-collapse { padding-inline-end: 115px; }
 }
 
 .buttons { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 15px; }
@@ -125,7 +133,7 @@ footer { padding-bottom: 15px; }
 [data-theme="dark"] .diff .removed { background: #4a2226; }
 [data-theme="dark"] .diff .added b { background: #2f6b3f; }
 [data-theme="dark"] .diff .removed b { background: #84383e; }
-[data-theme="dark"] .edits { background: none; }
+[data-theme="dark"] .edits, [data-theme="dark"] .sample { background: none; }
 [data-theme="dark"] .edits del { background: #4a2226; }
 [data-theme="dark"] .edits ins { background: #1d3d26; }
 [data-theme="dark"] .alert { text-shadow: none; }

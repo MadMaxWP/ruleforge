@@ -15,7 +15,7 @@ require_once __DIR__ . '/parts.php';
     <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('home-tools') ?></h2></div>
     <table class="table">
         <tbody>
-<?php foreach (['make', 'check', 'test', 'scan', 'regex', 'compare', 'reference'] as $item) : ?>
+<?php foreach (['examples', 'make', 'check', 'test', 'scan', 'regex', 'compare', 'reference'] as $item) : ?>
             <tr><th scope="row"><a href="<?= $item ?>.php"><?= I18n::h("nav-$item") ?></a></th><td><?= I18n::h("home-$item") ?></td></tr>
 <?php endforeach ?>
         </tbody>

@@ -11,6 +11,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <hr>
 <?php loader('check.php', $wiki, $id) ?>
 
+<?php if ($code === '') : ?>
+<p class="text-muted"><?= I18n::h('examples-none') ?> <a href="examples.php"><?= I18n::h('nav-examples') ?></a></p>
+<?php endif ?>
 <?php source($source, $last) ?>
 <form action="check.php" method="post" id="check">
 <?php keep($source) ?>

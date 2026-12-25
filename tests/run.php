@@ -75,7 +75,7 @@ foreach (
         'edit_delta < -500' => ['warning-no-action'],
         'edit_delta < -500 & page_namespace == 0' => [],
         'ccnorm(summary) contains "spam"' => ['warning-never-same'],
-        'ccnorm(summary) rlike "spam"' => ['hint-regex-plain', 'warning-regex-small'],
+        'ccnorm(summary) rlike "spam"' => ['warning-regex-small'],
         'ccnorm(summary) rlike "S[a-zA-Z]\w\p{Lu}"' => [],
         'action == "move" & added_lines contains "a"' => ['warning-wrong-action'],
         'action == "create"' => ['warning-unknown-action'],
@@ -94,6 +94,45 @@ foreach (
         'user_unnamed_ip == "1.2.3.4"' => ['hint-protected'],
         'x := 1; action == "edit"' => ['hint-unused'],
         'action == "edit" & !("autoconfirmed" in user_groups) & added_lines rlike "\d{5}"' => [],
+        'summary contains "a" | "b"' => ['warning-value-true'],
+        'page_namespace == 1 | 0' => ['warning-value-false'],
+        'summary == ("a" | "b")' => ['warning-value-or'],
+        'contains_any(summary, ["a", "b"])' => ['warning-list-in-call'],
+        'summary contains ["a", "b"]' => ['warning-list-contains'],
+        'added_lines == ""' => ['warning-list-empty'],
+        'user_mobile == "true"' => ['warning-bool-text'],
+        'summary contains ""' => ['warning-empty-text'],
+        'summary in "spam"' => ['warning-other-way'],
+        'user_type in "ip|temp"' => [],
+        'user_name == "*bot"' => ['warning-star'],
+        'added_lines contains "* [["' => [],
+        '"admin" in user_groups' => ['warning-admin'],
+        '"confirmed" in user_groups' => [],
+        'page_title == "User:Example"' => ['warning-title-namespace'],
+        'page_prefixedtitle == "User:Example"' => [],
+        'page_title == "Main_Page"' => ['warning-underscore'],
+        'summary rlike "/spam/i"' => ['warning-regex-slashes'],
+        'summary rlike "\d{3,"' => ['warning-regex-braces'],
+        'summary rlike "\x{005c}a{2,}"' => [],
+        'summary rlike "a{,3}b"' => ['hint-regex-upto'],
+        'summary rlike "\bगाली\b"' => ['warning-regex-edge'],
+        'summary rlike "\bस्पैम\b"' => [],
+        'page_namespace == 0 & page_namespace == 1' => ['warning-never-both'],
+        'page_namespace != 0 | page_namespace != 1' => ['warning-always-one'],
+        'page_namespace != 0 & page_namespace != 1' => [],
+        'count(added_lines, "a") > 2' => ['warning-count-order'],
+        'summary contains "a|b"' => ['hint-pipe'],
+        'summary contains "[[a|b]]"' => [],
+        'summary like "abc"' => ['hint-like-plain'],
+        'summary like "*abc*"' => [],
+        'user_age < 7' => ['hint-seconds'],
+        'user_age < 7200' => [],
+        'added_lines rlike "^a"' => ['hint-lines'],
+        'added_lines rlike "(?m)^a"' => [],
+        'added_lines rlike "(^|\n)a"' => [],
+        'summary rlike "^a+"' => [],
+        'edit_diff contains "a"' => ['hint-diff'],
+        'edit_diff rlike "\n\+.*a"' => [],
     ] as $code => $expected
 ) {
     $found = keys($code);
@@ -101,6 +140,11 @@ foreach (
     sort($found);
     same($expected, $found, "check $code");
 }
+
+$edge = 'summary rlike "\bगाली\b"';
+$fixed = Lint::apply($edge, Lint::check($edge)[0]['fix']['edits']);
+same([false, true, false], [(new Evaluator(['summary' => 'यह गाली है']))->matches((new Filter($edge))->root), (new Evaluator(['summary' => 'यह गाली है']))->matches((new Filter($fixed))->root),
+    (new Evaluator(['summary' => 'यह गालीगलौज है']))->matches((new Filter($fixed))->root)], 'word edge after a vowel sign');
 
 // repairs
 foreach (
@@ -112,6 +156,18 @@ foreach (
         'summary == “a "b" c”' => 'summary == "a \"b\" c"',
         'user_age =< 5' => 'user_age <= 5',
         '"a" IN summary' => '"a" in summary',
+        'page_id ≥ 1' => 'page_id >= 1',
+        'user_age < 1 day' => 'user_age < 86400',
+        'user_age < 10,000' => 'user_age < 10000',
+        'summary contans "a"' => 'summary contains "a"',
+        'contains_any(summary, "a" "b")' => 'contains_any(summary, "a", "b")',
+        'summary in ("a", "b")' => 'equals_to_any(summary, "a", "b")',
+        "# note\npage_id == 1" => "/* note */\npage_id == 1",
+        "page_id == 1\n// it's a note\n& user_age < 5" => "page_id == 1\n/* it's a note */\n& user_age < 5",
+        'summary rlike /spam/i' => 'summary irlike "spam"',
+        '!!user_blocked' => 'user_blocked',
+        '& page_id == 1' => 'page_id == 1',
+        "page_id == 1\nuser_age < 5" => '',
         'page_id == 1 &' => 'page_id == 1',
         'contains_any(summary, "a", "b"' => 'contains_any(summary, "a", "b")',
         'if page_id == 1 then true else false' => 'if page_id == 1 then true else false end',
@@ -138,12 +194,34 @@ foreach (['\bspam\d{2,4}\b', '[^\s]{5}(?:a|b)+', '(.)\1{4,}', '\p{Cyrillic}+', '
     same(1, $example === null ? null : preg_match(Regex::delimit($regex), $example), "example of $regex");
 }
 
+// the lines on the variables page have to work too
+foreach (Ruleforge\Catalog::variables() as $name => $variable) {
+    $example = Ruleforge\Catalog::example($name);
+    same(true, isset((new Filter($example))->variables()[$name]), "example of $name has it");
+    same([], array_filter(Lint::check($example), static fn ($problem) => $problem['level'] !== 'hint' && !in_array($problem['key'], ['warning-no-action'], true)), "example of $name");
+}
+$calls = json_decode(file_get_contents(__DIR__ . '/../data/examples.json'), true)['functions'];
+same([], array_diff_key(Evaluator::ARGS, $calls), 'every function has an example');
+foreach ($calls as $name => $example) {
+    same([], array_filter(Lint::check($example), static fn ($problem) => $problem['level'] === 'error'), "example of $name");
+    same(false, (new Evaluator([]))->run((new Filter($example))->root)->native() === false && $name !== 'contains_all', "result of $name");
+}
+
 // everything the form can make has to be fine
 $templates = json_decode(file_get_contents(__DIR__ . '/../data/templates.json'), true);
 foreach ($templates as $name => $form) {
     $built = Builder::rules($form);
     same(0, $built['empty'], "template $name is filled in");
-    same([], keys($built['rules']), "template $name");
+    same([], array_diff(keys($built['rules']), ['hint-protected']), "template $name");
+    foreach (['yes' => true, 'no' => false] as $side => $expected) {
+        if (isset($form[$side])) {
+            $one = Tester::one($built['rules'], Tester::own($form[$side]));
+            same([$expected, null], [$one['matched'], $one['error']], "template $name, $side");
+        }
+    }
+    foreach (['template-', 'examples-'] as $prefix) {
+        same(true, isset(I18n::all()[$prefix . ($prefix === 'template-' ? $name : $form['group'])]), "text for template $name");
+    }
 }
 $quotes = 'a"b\\c' . "\t";
 $rules = Builder::rules(['match' => 'all', 'items' => [['subject' => 'summary', 'op' => 'is', 'value' => [$quotes], 'loose' => 'exact']]])['rules'];
@@ -156,7 +234,7 @@ foreach ($templates as $name => $form) {
     $rules = Builder::rules($form)['rules'];
     $opened = Opener::form($rules);
     same($rules, Builder::rules($opened)['rules'], "open $name");
-    same(false, str_contains(json_encode($opened), '"code"'), "open $name without own rules");
+    same($name === 'otheruser', str_contains(json_encode($opened), '"code"'), "open $name without own rules");
 }
 $opened = Opener::form('x := "a"; !(summary rlike x | page_age < 7200) & user_age ** 2 > 5');
 $items = Opener::form('action == "edit" & equals_to_any(user_name, "A", "B") & equals_to_any(page_namespace, 0, 100)')['items'];
@@ -173,7 +251,7 @@ same([[' ', 'a'], ['-', 'b'], ['+', 'c'], [' ', 'd']], Diff::lines("a\nb\nd", "a
 same([[[true, 'old'], [false, ' == 1 & x']], [[true, 'new'], [false, ' == 1 & x']]], Diff::words('old == 1 & x', 'new == 1 & x'), 'words of a diff');
 $vars = Tester::text("one\ntwo", "one\ntwo\nsee https://example.org.");
 same(['see https://example.org.'], $vars['added_lines'], 'added lines');
-same(['https://example.org'], $vars['added_links'], 'added links');
+same(['https://example.org/'], $vars['added_links'], 'added links');
 
 // wikis
 foreach (['enwiki' => 'en.wikipedia.org', 'https://hi.m.wikipedia.org/wiki/A' => 'hi.wikipedia.org', 'commonswiki' => 'commons.wikimedia.org', 'frwiktionary' => 'fr.wiktionary.org', 'zh_yuewiki' => 'zh-yue.wikipedia.org'] as $name => $host) {

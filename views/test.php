@@ -30,6 +30,9 @@ $tree = function (array $parts) use (&$tree): void {
 <h1><?= I18n::h('nav-test') ?></h1>
 <hr>
 <?php $code === '' && loader('test.php', $wiki, $id) ?>
+<?php if ($code === '') : ?>
+<p class="text-muted"><?= I18n::h('examples-none') ?> <a href="examples.php"><?= I18n::h('nav-examples') ?></a></p>
+<?php endif ?>
 <?php source($source) ?>
 <form action="test.php#result" method="post" id="test">
     <input type="hidden" name="run" value="1">
@@ -61,7 +64,7 @@ $tree = function (array $parts) use (&$tree): void {
         <details>
             <summary><?= I18n::h('test-more') ?></summary>
             <div class="row">
-<?php foreach (['title', 'summary', 'user', 'groups'] as $field) : ?>
+<?php foreach (['title', 'summary', 'user', 'groups', 'target'] as $field) : ?>
                 <div class="form-group col-sm-6">
                     <label for="<?= $field ?>"><?= I18n::h("test-$field") ?></label>
                     <input type="text" class="form-control" id="<?= $field ?>" name="<?= $field ?>" value="<?= e($own[$field]) ?>">
