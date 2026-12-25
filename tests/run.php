@@ -199,13 +199,6 @@ foreach (Ruleforge\Catalog::variables() as $name => $variable) {
     same(false, str_contains(Explain::variable($name), '(var-'), "text for $name");
 }
 
-// language of the browser
-foreach (['hi-IN' => 'hi', 'en-US,hi;q=0.5' => 'en', 'fr,hi;q=0.8' => 'hi'] as $accepted => $language) {
-    I18n::choose(null, $accepted);
-    same($language, I18n::language(), "language for $accepted");
-}
-I18n::choose('en');
-
 // translations use the same $1, $2 and have no unknown keys
 $english = json_decode(file_get_contents(__DIR__ . '/../i18n/en.json'), true);
 foreach (array_diff(I18n::languages(), ['en']) as $language) {

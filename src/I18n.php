@@ -18,19 +18,10 @@ class I18n
         return array_values(array_diff($files, ['qqq']));
     }
 
-    public static function choose(?string $asked, string $accepted = ''): void
+    /** english until somebody picks another one */
+    public static function choose(string $language): void
     {
-        $known = self::languages();
-        preg_match_all('/[a-z]{2,3}(?:-[a-z]+)?/', strtolower($accepted), $m);
-        foreach ([(string)$asked, ...$m[0]] as $language) {
-            // hi-in is fine with hi
-            foreach ([$language, strtok($language, '-')] as $code) {
-                if ($code === 'qqx' || in_array($code, $known, true)) {
-                    self::$language = $code;
-                    break 2;
-                }
-            }
-        }
+        self::$language = $language === 'qqx' || in_array($language, self::languages(), true) ? $language : 'en';
         self::$messages = null;
     }
 

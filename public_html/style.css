@@ -16,12 +16,12 @@ summary { cursor: pointer; }
 details { margin-bottom: 10px; }
 footer { padding-bottom: 15px; }
 
-/* menu, logo and name, then the dark mode button */
+/* menu, logo and name, then the language and the dark mode button */
 .navbar > .container { position: relative; }
 .navbar-brand svg { display: inline-block; vertical-align: -4px; }
-.theme-button { position: absolute; top: 0; inset-inline-end: 15px; }
+.navbar-tools { position: absolute; top: 8px; inset-inline-end: 15px; display: flex; align-items: center; }
+.navbar .navbar-tools .btn, .navbar .navbar-tools .btn:hover, .navbar .navbar-tools .btn:focus { padding: 6px; color: inherit; text-decoration: none; }
 .theme-button svg { display: block; }
-.navbar .theme-button, .navbar .theme-button:hover, .navbar .theme-button:focus { padding: 6px; color: inherit; }
 [data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
 
 @media (max-width: 767px) {
@@ -32,7 +32,7 @@ footer { padding-bottom: 15px; }
 
 @media (min-width: 768px) {
     .loader .btn { margin-top: 25px; }
-    .navbar-collapse { padding-inline-end: 50px; }
+    .navbar-collapse { padding-inline-end: 120px; }
 }
 
 .buttons { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 15px; }
@@ -105,6 +105,10 @@ footer { padding-bottom: 15px; }
 [data-theme="dark"] .navbar-default .navbar-nav > .active > a { background: #3a3a3a; color: #fff; box-shadow: none; }
 [data-theme="dark"] .navbar-default .navbar-collapse, [data-theme="dark"] .navbar-default .navbar-toggle { border-color: #444; }
 [data-theme="dark"] .navbar-default .navbar-toggle:hover, [data-theme="dark"] .navbar-default .navbar-toggle:focus { background: #3a3a3a; }
+[data-theme="dark"] .dropdown-menu { background: #2a2a2a; border-color: #444; }
+[data-theme="dark"] .dropdown-menu > li > a { color: #ddd; }
+[data-theme="dark"] .dropdown-menu > .active > a { color: #fff; }
+[data-theme="dark"] .dropdown-menu > li:not(.active) > a:hover { background: #3a3a3a; color: #fff; }
 [data-theme="dark"] .panel, [data-theme="dark"] .list-group-item { background: #222; border-color: #444; color: #ddd; }
 [data-theme="dark"] .panel > .panel-body + .table-responsive, [data-theme="dark"] .table > thead > tr > th, [data-theme="dark"] .table > tbody > tr > th, [data-theme="dark"] .table > tbody > tr > td { border-color: #444; }
 [data-theme="dark"] .form-control { background: #151515; border-color: #555; color: #ddd; }

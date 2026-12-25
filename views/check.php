@@ -16,7 +16,7 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
     <a href="<?= e($from->url('Special:AbuseFilter/' . $loaded['id'])) ?>"><?= I18n::h('check-loaded', $loaded['id'], $from->host, $loaded['description'] ?? '') ?></a>
     <span class="text-muted">
 <?php if (isset($loaded['hits'])) : ?>
-        &middot; <?= I18n::h('check-hits', number_format($loaded['hits'])) ?><?= $last ? ', ' . I18n::h('check-last-hit', substr($last, 0, 10)) : '' ?>
+        &middot; <?= I18n::h('check-hits', number_format($loaded['hits'])) ?><?= $last ? ' &middot; ' . I18n::h('check-last-hit', substr($last, 0, 10)) : '' ?>
 <?php endif ?>
 <?php if (!($loaded['enabled'] ?? true)) : ?>
         &middot; <?= I18n::h('check-disabled') ?>

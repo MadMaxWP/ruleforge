@@ -16,7 +16,7 @@ if (isset($_GET['uselang']) && is_string($_GET['uselang']) && $_GET['uselang'] !
     setcookie('ruleforge-lang', $_GET['uselang'], ['expires' => time() + 31536000, 'path' => '/', 'samesite' => 'Lax', 'secure' => true]);
 }
 $asked = $_GET['uselang'] ?? $_COOKIE['ruleforge-lang'] ?? null;
-I18n::choose(is_string($asked) ? $asked : null, $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
+I18n::choose(is_string($asked) ? $asked : 'en');
 
 /** a text field from the address or the form */
 function field(string $name, string $default = ''): string
