@@ -1,0 +1,224 @@
+<?php
+
+// php tests/run.php [file with a reply of list=abusefilters]
+
+require __DIR__ . '/../vendor/autoload.php';
+
+use Ruleforge\{Builder, Diff, Evaluator, Explain, Filter, Formatter, I18n, Lint, Optimizer, Regex, Repair, SyntaxError, Tester, Wiki, WikiError};
+
+mb_internal_encoding('UTF-8');
+set_error_handler(static function (int $level, string $message, string $file, int $line): bool {
+    if (error_reporting() & $level) {
+        throw new ErrorException($message, 0, $level, $file, $line);
+    }
+    return true;
+});
+
+$done = $failed = 0;
+function same(mixed $expected, mixed $actual, string $what): void
+{
+    global $done, $failed;
+    $done++;
+    if ($expected !== $actual) {
+        $failed++;
+        echo "$what\n  expected " . var_export($expected, true) . "\n  got      " . var_export($actual, true) . "\n";
+    }
+}
+
+function keys(string $code): array
+{
+    return array_values(array_unique(array_column(Lint::check($code), 'key')));
+}
+
+// the tests of the extension itself, all of them have to match
+foreach (glob(__DIR__ . '/parser/*.t') as $file) {
+    $code = trim(file_get_contents($file));
+    $filter = new Filter($code);
+    same(true, (new Evaluator([]))->matches($filter->root), basename($file));
+    same($filter->root->shape(), (new Filter(Formatter::run($code)))->root->shape(), 'format ' . basename($file));
+    same(true, (new Evaluator([]))->matches((new Filter(Optimizer::run($code)['code']))->root), 'optimize ' . basename($file));
+}
+
+// conditions are counted like the extension does
+foreach (
+    [
+        '((("a" == "b")))' => 1, 'contains_any("a", "b", "c")' => 1, '"a" == "b" & "b" == "c"' => 1, '"a" == "b" | "b" == "c"' => 2,
+        '"a" in "b" + "c" in "d" + "e" in "f"' => 3, 'true' => 0, '1 = 0 & 2 * 3 * 4 <= 560 & "a" = "b"' => 1,
+        '1 = 1 & 2 * 3 * 4 <= 560 & "a" = "b"' => 3, '1 = 0 | 2 * 3 * 4 <= 560 | "a" = "b"' => 2,
+    ] as $code => $count
+) {
+    $evaluator = new Evaluator([]);
+    $evaluator->matches((new Filter($code))->root);
+    same($count, $evaluator->conditions, "conditions of $code");
+}
+
+// the extension refuses these, so they have to be errors here
+foreach (
+    [
+        'a:= [1,2,3]; a[1 = 4', "if 1 = 1 'foo'", "if 1 = 1 then 'foo'", "a := 1 = 1 ? 'foo'", '(1 = 1', 'lcase( 3 = 1', 'a := [1,2', 'if[3] := 1',
+        "'a' = 1 )", 'a[1] := 5', 'a[] := 5', 'a = 5', 'x := []; x[a] := 1', '5 = rlike', 'then := 45', '1 =? 1', 'old_text = 1', "set( 'x' + 'y', 1 )",
+        'added_lines := 1', 'added_lines[] := 1', 'page_id[3] := 1', 'length := 45', 'set("length", 45)', 'contains_any[1] := "foo"', '1 + lcase + 2', 'f(1)',
+        "rcount('(','a')", "'a' rlike '('", "ip_in_range('0.0.0.0', 'lol')", 'lcase()', 'lcase("a", "b")', '()', '1 < 2 < 3', '"open', '/* open',
+    ] as $code
+) {
+    same('error', Lint::check($code)[0]['level'] ?? null, "error in $code");
+}
+
+// what the checks find
+foreach (
+    [
+        'article_text == "a"' => ['warning-deprecated'],
+        'action == "edit" & page_namespace in [14, 15]' => ['warning-number-in-list'],
+        'action == "edit" & (page_id == 1 | page_id == 2 & summary == "a")' => ['warning-mixed-logic'],
+        'edit_delta < -500' => ['warning-no-action'],
+        'edit_delta < -500 & page_namespace == 0' => [],
+        'ccnorm(summary) contains "spam"' => ['warning-never-same'],
+        'ccnorm(summary) rlike "spam"' => ['hint-regex-plain', 'warning-regex-small'],
+        'ccnorm(summary) rlike "S[a-zA-Z]\w\p{Lu}"' => [],
+        'action == "move" & added_lines contains "a"' => ['warning-wrong-action'],
+        'action == "create"' => ['warning-unknown-action'],
+        'user_groups == "sysop"' => ['warning-list-equals'],
+        'timestamp === 5' => ['warning-other-type'],
+        'ip_in_range(user_name, "1.2.3.0/24")' => ['warning-ip-name'],
+        'user_age == 0' => ['warning-logged-out'],
+        'length(added_lines) > 500' => ['warning-length-lines'],
+        'summary rlike "a*"' => ['warning-regex-empty'],
+        'summary rlike "^$|b"' => [],
+        'summary rlike "(a+)+$"' => ['warning-regex-slow'],
+        'summary rlike "example.com"' => ['hint-regex-dot'],
+        'summary rlike "a+" + "b+"' => ['warning-plus-after-search'],
+        '!action == "edit"' => ['warning-not-first'],
+        'added_links contains "a"' => ['hint-heavy-instead'],
+        'user_unnamed_ip == "1.2.3.4"' => ['hint-protected'],
+        'x := 1; action == "edit"' => ['hint-unused'],
+        'action == "edit" & !("autoconfirmed" in user_groups) & added_lines rlike "\d{5}"' => [],
+    ] as $code => $expected
+) {
+    $found = keys($code);
+    sort($expected);
+    sort($found);
+    same($expected, $found, "check $code");
+}
+
+// repairs
+foreach (
+    [
+        'page_id == 1 && user_age < 5' => 'page_id == 1 & user_age < 5',
+        'page_id == 1 AND not user_blocked' => 'page_id == 1 & ! user_blocked',
+        '(page_id == 1' => '(page_id == 1)',
+        'page_id == 1)' => 'page_id == 1',
+        'summary == “a "b" c”' => 'summary == "a \"b\" c"',
+        'user_age =< 5' => 'user_age <= 5',
+        '"a" IN summary' => '"a" in summary',
+        'page_id == 1 &' => 'page_id == 1',
+        'contains_any(summary, "a", "b"' => 'contains_any(summary, "a", "b")',
+        'if page_id == 1 then true else false' => 'if page_id == 1 then true else false end',
+    ] as $code => $expected
+) {
+    same($expected, trim(Repair::all($code) ?? ''), "repair $code");
+}
+same('length(page_title) > 5', Lint::fix('lenght(article_text) > 5')['code'], 'fix');
+
+// comments stay next to their check
+same(
+    '/* cheap */ action == "edit" & /* heavy */ added_links contains "a"',
+    Optimizer::run('/* heavy */ added_links contains "a" & /* cheap */ action == "edit"')['code'],
+    'comments'
+);
+same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
+same('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"', Optimizer::run('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"')['code'], 'guards stay in front');
+
+// patterns
+foreach (['\bspam\d{2,4}\b', '[^\s]{5}(?:a|b)+', '(.)\1{4,}', '\p{Cyrillic}+', 'https?://[^\s\]]+', '(?<!x)y(?=z)|[[:alpha:]]{3}', '\x{200B}', '[\/\-\]]', '(?i)ab(?:c)?'] as $regex) {
+    $reader = new Regex();
+    same(true, $reader->explain($reader->parse($regex)) !== [], "explain $regex");
+    $example = $reader->example($regex);
+    same(1, $example === null ? null : preg_match(Regex::delimit($regex), $example), "example of $regex");
+}
+
+// everything the form can make has to be fine
+$templates = json_decode(file_get_contents(__DIR__ . '/../data/templates.json'), true);
+foreach ($templates as $name => $form) {
+    $built = Builder::rules($form);
+    same(0, $built['empty'], "template $name is filled in");
+    same([], keys($built['rules']), "template $name");
+}
+$quotes = 'a"b\\c' . "\t";
+$rules = Builder::rules(['match' => 'all', 'items' => [['subject' => 'summary', 'op' => 'is', 'value' => [$quotes], 'loose' => 'exact']]])['rules'];
+same(true, (new Evaluator(['action' => 'edit', 'summary' => trim($quotes)]))->matches((new Filter($rules))->root), 'quotes in the form');
+$import = json_decode(Builder::import('true', 'a', '', ['tag' => true, 'tags' => 'b']), true);
+same(['rules', 'name', 'comments', 'group', 'actions', 'enabled', 'deleted', 'privacylevel', 'global'], array_keys($import['data']), 'import');
+
+// diff and variables
+same([[' ', 'a'], ['-', 'b'], ['+', 'c'], [' ', 'd']], Diff::lines("a\nb\nd", "a\nc\nd"), 'diff');
+$vars = Tester::text("one\ntwo", "one\ntwo\nsee https://example.org.");
+same(['see https://example.org.'], $vars['added_lines'], 'added lines');
+same(['https://example.org'], $vars['added_links'], 'added links');
+
+// wikis
+foreach (['enwiki' => 'en.wikipedia.org', 'https://hi.m.wikipedia.org/wiki/A' => 'hi.wikipedia.org', 'commonswiki' => 'commons.wikimedia.org', 'frwiktionary' => 'fr.wiktionary.org', 'zh_yuewiki' => 'zh-yue.wikipedia.org'] as $name => $host) {
+    same($host, Wiki::find($name)->host, $name);
+}
+foreach (['example.com', 'https://en.wikipedia.org.example.com/', '127.0.0.1', 'a@b'] as $name) {
+    try {
+        same('refused', Wiki::find($name)->host, $name);
+    } catch (WikiError) {
+        same(true, true, $name);
+    }
+}
+same(79, Wiki::filterId('https://en.wikipedia.org/wiki/Special:AbuseFilter/history/79/item/13354'), 'filter number');
+
+// every text that is asked for exists
+foreach ([...glob(__DIR__ . '/../src/*.php'), ...glob(__DIR__ . '/../views/*.php'), ...glob(__DIR__ . '/../public_html/*.*')] as $file) {
+    preg_match_all('/(?:I18n::[th]|\bt)\(\s*\'([a-z][\w-]*[a-z\d])\'/', file_get_contents($file), $m);
+    preg_match_all('/\'((?:error|warning|hint|note)-[a-z-]+)\'/', file_get_contents($file), $n);
+    foreach ([...$m[1], ...$n[1]] as $key) {
+        same(true, isset(I18n::all()[$key]), basename($file) . " needs the text $key");
+    }
+}
+foreach (Ruleforge\Catalog::variables() as $name => $variable) {
+    same(false, str_contains(Explain::variable($name), '(var-'), "text for $name");
+}
+
+// real filters: nothing may crash, and the lighter version has to match the same
+if (isset($argv[1])) {
+    mt_srand(1);
+    foreach (json_decode(file_get_contents($argv[1]), true)['query']['abusefilters'] as $row) {
+        try {
+            $code = str_replace("\r\n", "\n", $row['pattern'] ?? '');
+            $filter = new Filter($code);
+            Explain::run($code);
+            $others = [new Filter(Optimizer::run($code)['code']), new Filter(Formatter::run($code)), new Filter(Lint::fix($code)['code'])];
+        } catch (SyntaxError) {
+            continue;
+        }
+        $values = [];
+        foreach ($filter->nodes() as $node) {
+            if ($node->isLiteral() && $node->value() !== null) {
+                $values[] = $node->value();
+            }
+        }
+        $any = static fn () => $values ? $values[array_rand($values)] : 'x';
+        for ($i = 0; $i < 40; $i++) {
+            $vars = [];
+            foreach (array_keys($filter->variables()) as $name) {
+                $vars[$name] = match (Ruleforge\Catalog::variable($name)['type']) {
+                    'int' => (int)$any() + mt_rand(-1, 1),
+                    'bool' => (bool)mt_rand(0, 1),
+                    'array' => [(string)$any(), (string)$any()],
+                    default => $name === 'action' && mt_rand(0, 3) ? 'edit' : (string)$any(),
+                };
+            }
+            try {
+                $result = (new Evaluator($vars))->matches($filter->root);
+                foreach ($others as $other) {
+                    same($result, (new Evaluator($vars))->matches($other->root), "filter $row[id]");
+                }
+            } catch (SyntaxError) {
+            }
+        }
+    }
+}
+
+echo "$done checks, $failed failed\n";
+exit($failed ? 1 : 0);
