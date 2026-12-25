@@ -33,6 +33,19 @@ Send `action` to `/api.php` with `rules`, or with `wiki` and `id`.
 
 `regex` takes `pattern` and `text`, and returns what the pattern means and what it matches.
 
+## Contributing
+
+Pull requests and [issues](https://github.com/MadMaxWP/ruleforge/issues) are welcome. Run the tests before you send one.
+
+To add a language:
+
+1. Copy `i18n/en.json` to `i18n/<code>.json`, like `i18n/mr.json`.
+2. Put your username in `authors` and translate the texts.
+3. Keep `$1`, `$2` and everything between backticks as it is. `{{PLURAL:$1|one|many}}` takes two forms.
+4. Send a pull request.
+
+The language shows up in the menu by itself. Delete the lines you don't translate, they stay in English. Add `?uselang=qqx` to an address to see which text is where. The help page is only in English.
+
 ## License
 
 GPL-2.0-or-later. The tests in `tests/parser` are from [AbuseFilter](https://www.mediawiki.org/wiki/Extension:AbuseFilter), `data/equivset.json` is from [Equivset](https://github.com/wikimedia/Equivset).
