@@ -49,7 +49,8 @@ class Regex
     /** true for every text, because nothing in it has to be there */
     public static function always(string $regex): bool
     {
-        foreach (['', 'x', '1 a', "\n-"] as $text) {
+        // the pattern itself has all its own letters in it
+        foreach (['', 'x', '1 a', "\n-", 'Aa ЖжאبअกລกΩ中かㄱ', "{{[<|=>]}}\n#*:;'\"&", $regex] as $text) {
             if (@preg_match(self::delimit($regex), $text) !== 1) {
                 return false;
             }

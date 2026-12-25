@@ -28,6 +28,9 @@ class Lint
     /** @var array[] */
     private array $problems = [];
 
+    /** what discussion boards (Flow) send as the action */
+    private const BOARDS = '/^(?:reply|close-open-topic|(?:undo-)?(?:create|edit|new|delete|hide|suppress|restore|lock|close)-(?:header|post|title|topic|topic-summary))$/';
+
     /** a wiki doesn't save unknown variables, so for a saved filter it's us who don't know them */
     private bool $saved = false;
 
@@ -314,7 +317,7 @@ class Lint
                 }
                 foreach ($node->children as $i => $child) {
                     $value = $child->isVar('action') ? $node->children[1 - min($i, 1)] ?? null : null;
-                    if ($value?->isString() && $node->type === 'compare' && !in_array($value->value(), Catalog::ACTIONS, true)) {
+                    if ($value?->isString() && $node->type === 'compare' && !in_array($value->value(), Catalog::ACTIONS, true) && !preg_match(self::BOARDS, $value->value())) {
                         $close = Catalog::closest($value->value(), Catalog::ACTIONS);
                         $this->add('warning', 'warning-unknown-action', [$value->value(), implode(', ', Catalog::ACTIONS)], $value->start, $value->end, $close ? [[$value->start, $value->end, "\"$close\""]] : null, false);
                     }
@@ -640,8 +643,11 @@ class Lint
                 continue;
             }
             $inside = $node->children[0];
-            foreach ($inside->type === 'logic' && $inside->op === '|' ? $inside->chain() : [$inside] as $part) {
-                if ($part->type === 'compare' && in_array($part->op, ['=', '==', '===', '<=', '>='], true) && $counts($part->children[0]) && $counts($part->children[1])) {
+            $list = $inside->type === 'logic' && $inside->op === '|';
+            // !(a >= b) alone is just a < b
+            $signs = $list ? ['=', '==', '===', '<=', '>='] : ['=', '==', '==='];
+            foreach ($list ? $inside->chain() : [$inside] as $part) {
+                if ($part->type === 'compare' && in_array($part->op, $signs, true) && $counts($part->children[0]) && $counts($part->children[1])) {
                     $this->add('hint', 'hint-both-zero', [], $part->start, $part->end);
                 }
             }

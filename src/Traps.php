@@ -83,8 +83,9 @@ class Traps
         }
         $before = null;
         foreach ($parts as $part) {
-            if (!self::value($part)) {
-                $before = $part;
+            // x := ...; 1 & ... only holds the place
+            if (!self::value($part) || $part === $parts[0] && $part->isNumber() && $part->value() == 1) {
+                $before = self::value($part) ? null : $part;
                 continue;
             }
             $edit = null;
@@ -331,7 +332,7 @@ class Traps
         }
         foreach ([[0, 1], [1, 0]] as [$a, $b]) {
             [$age, $number] = [$node->children[$a], $node->children[$b]];
-            if ($age->isVar() && str_ends_with($age->name(), '_age') && $number->token?->type === 'int' && $number->value() > 1 && $number->value() <= 60) {
+            if ($age->isVar() && str_ends_with($age->name(), '_age') && $age->name() !== 'page_last_edit_age' && $number->token?->type === 'int' && $number->value() > 1 && $number->value() < 60) {
                 $this->add('hint', 'hint-seconds', [$age->name(), $number->value()], $number, [[$number->start, $number->end, (string)($number->value() * 86400)]]);
             }
         }
@@ -389,8 +390,12 @@ class Traps
             $this->add('warning', 'warning-regex-edge', [], $part, $part->isString() && $edits ? $edits : null);
         }
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
-        // a redirect only works at the very start, so ^ is right there
-        $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A') || preg_match('/^\^(?:\\\\s[*+?]?)*#[^|^]*(?:redirect|अनुप्रेषित)[^|^]*$/iu', $regex);
+        // a redirect like ^#redirect only works at the very start, so ^ is right there
+        $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');
+        // (^|[^=]) and (\s|$) also find a line break, so every line is fine there
+        $other = '(?:\[\^[^\]]*\]|\[[^\]]*\\\\[sW][^\]]*\]|\\\\[sW][*+?]?)';
+        $left = preg_replace(["/\\((?:\\?[:=])?(?:[\^$]\\|$other|$other\\|[\^$])\\)/u", '/\^(?:\\\\s[*+?]?)*\\\\?#(?:\\\\s[*+?]?)*(?=\(|\p{L})/u'], '', $regex);
+        $lines = $lines || !preg_match('/\^|\$/', preg_replace('/\[\^?(?:\\\\.|[^\]])*\]|\\\\./su', '', $left));
         if ($list && !$lines && !self::whole($plain) && (str_starts_with($plain, '^') || preg_match('/\$$|[|(]\^|\$[|)]/', $plain)) && !preg_match('/\\\\[nR]|\n/', $regex)) {
             $this->add('hint', 'hint-lines', [$text->name()], $part, $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
         }
@@ -404,7 +409,7 @@ class Traps
             return;
         }
         foreach ($node->children as $child) {
-            if ($child->isVar('edit_diff') || $child->isVar('edit_diff_pst')) {
+            if (!in_array($node->op, ['length', 'strlen'], true) && ($child->isVar('edit_diff') || $child->isVar('edit_diff_pst'))) {
                 $better = $child->isVar('edit_diff') ? 'added_lines' : 'added_lines_pst';
                 $this->add('hint', 'hint-diff', [$child->name(), $better], $child, [[$child->start, $child->end, $better]]);
             }

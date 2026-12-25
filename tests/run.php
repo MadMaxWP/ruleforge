@@ -230,6 +230,19 @@ foreach ([
 }
 $title = static fn ($code) => in_array('warning-title-namespace', array_column(Lint::check($code), 'key'), true);
 same([true, true, false], array_map($title, ['page_title rlike "^User:."', 'page_namespace == 2 & page_title rlike "^User:."', 'page_namespace == 14 & !(page_title rlike "^User:.")']), 'a namespace in a title');
+// tips that were wrong on real filters
+foreach ([
+    'warning-regex-empty' => ['new_wikitext rlike "\A[^\p{Lao}]*\Z"', 'new_wikitext rlike "a*"'],
+    'warning-unknown-action' => ['action == "edit-header"', 'action == "create"'],
+    'hint-lines' => ['added_lines rlike "(^|[^=])==a==($|[^=])"', 'added_lines rlike "^[a-z]{4}"'],
+    'hint-both-zero' => ['!(count("a", added_lines) >= count("a", removed_lines))', '!(count("a", added_lines) == count("a", removed_lines))'],
+    'hint-diff' => ['length(edit_diff) > 100', '"a" in edit_diff'],
+    'hint-seconds' => ['page_age > 60', 'user_age < 7'],
+    'warning-value-true' => ['x := "a"; 1 & x in summary', '"a" in summary | "b"'],
+] as $key => [$fine, $wrong]) {
+    same([false, true], [in_array($key, array_column(Lint::check($fine), 'key'), true), in_array($key, array_column(Lint::check($wrong), 'key'), true)], "$key only where it is right");
+}
+same(false, in_array('hint-lines', array_column(Lint::check('added_lines irlike "^#(?:виж|redirect)\s*\[\["'), 'key'), true), 'redirect in another language');
 same('equals_to_any(page_id, 12, 34)', Lint::apply('contains_any(page_id, "12", "34")', Lint::check('contains_any(page_id, "12", "34")')[0]['fix']['edits']), 'fix for a part of a number');
 same(true, Opener::form('/* nothing */')['notes'], 'only a comment');
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
