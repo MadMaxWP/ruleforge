@@ -13,6 +13,9 @@
         } else if (button.classList.contains('goto')) {
             event.preventDefault();
             goToLine(document.getElementById('rules'), Number(button.dataset.line));
+        } else if (button.classList.contains('unfold')) {
+            button.parentNode.nextElementSibling.classList.add('show-far');
+            button.parentNode.remove();
         } else if (button.dataset.show) {
             document.querySelectorAll('[data-show]').forEach(function (other) {
                 other.classList.toggle('active', other === button);

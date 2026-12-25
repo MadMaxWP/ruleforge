@@ -8,22 +8,66 @@ require_once __DIR__ . '/parts.php';
 
 $spaces = Builder::subjects()['page']['page_namespace']['values'];
 
-$tree = function (array $parts) use (&$tree): void {
+$found = static function (array $rows): void {
+    foreach ($rows as [$before, $match, $after]) {
+        echo '<br><small class="found"><span class="text-muted">' . I18n::h('test-found') . '</span> <bdi>' . e($before) . '<mark>' . e($match) . '</mark>' . e($after) . '</bdi></small>';
+    }
+};
+
+$tree = function (array $parts) use (&$tree, $found): void {
     echo '<ul class="results">';
     foreach ($parts as $part) {
         $class = $part['result'] === null ? 'skipped' : ($part['result'] ? 'true' : 'false');
-        echo '<li><span class="label label-' . ['true' => 'success', 'false' => 'danger', 'skipped' => 'default'][$class] . '">' . I18n::h("test-$class") . '</span> ';
+        echo '<li' . ($part['decided'] ? '' : ' class="minor"') . '><span class="label label-' . ($part['needed'] ? ['true' => 'success', 'false' => 'danger', 'skipped' => 'default'][$class] : 'default') . '">'
+            . I18n::h($part['needed'] || $class === 'skipped' ? "test-$class" : "test-skipped-$class") . '</span> ';
         if ($part['join']) {
-            echo I18n::h($part['join'] === '&' ? 'make-all' : 'make-any');
+            echo ($part['not'] ? I18n::h('test-not') . ' ' : '') . I18n::h($part['join'] === '&' ? 'make-all' : 'make-any');
             $tree($part['items']);
         } else {
             echo '<code dir="ltr">' . e($part['code']) . '</code>';
             foreach ($part['values'] as $name => $value) {
                 echo '<br><small class="text-muted" dir="ltr">' . e($name) . ' = ' . e($value === '' ? '""' : $value) . '</small>';
             }
+            $found($part['found']);
         }
         echo "</li>\n";
     }
+    echo '</ul>';
+};
+
+$rates = function (array $parts) use (&$rates): void {
+    echo '<ul class="rates">';
+    foreach ($parts as $part) {
+        $share = $part['known'] ? (int)round($part['true'] * 100 / $part['known']) : 0;
+        echo '<li><strong>' . $share . '%</strong> <progress max="100" value="' . $share . '"></progress> ';
+        if ($part['join']) {
+            echo ($part['not'] ? I18n::h('test-not') . ' ' : '') . I18n::h($part['join'] === '&' ? 'make-all' : 'make-any');
+            $rates($part['items']);
+        } else {
+            echo '<code dir="ltr">' . e($part['code']) . '</code>';
+        }
+        echo "</li>\n";
+    }
+    echo '</ul>';
+};
+
+$edits = static function (array $rows) use ($found): void {
+    echo '<ul class="list-group">';
+    foreach ($rows as $edit) { ?>
+        <li class="list-group-item">
+            <button type="submit" form="test" name="open" value="<?= isset($edit['log']) ? 'log' : 'edit' ?>:<?= $edit['id'] ?>" class="btn btn-default btn-xs pull-right"><?= I18n::h('test-open') ?></button>
+            <a href="<?= e($edit['url']) ?>"><?= e($edit['title']) ?></a>
+            <span class="<?= $edit['size'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $edit['size'] > 0 ? '+' : '' ?><?= number_format($edit['size']) ?></span>
+<?php if ($edit['new']) : ?>
+            <span class="label label-info"><?= I18n::h('test-now') ?></span>
+<?php endif ?>
+<?php if ($edit['undone']) : ?>
+            <span class="label label-default"><?= I18n::h('undone') ?></span>
+<?php endif ?>
+            <br><small class="text-muted"><bdi><?= e($edit['user']) ?></bdi> &middot; <bdi><?= e(mb_strimwidth($edit['summary'], 0, 140, '…')) ?></bdi></small>
+<?php $found($edit['found']) ?>
+        </li>
+<?php }
     echo '</ul>';
 };
 ?>
@@ -45,7 +89,7 @@ $tree = function (array $parts) use (&$tree): void {
 
     <fieldset class="choices">
         <legend><?= I18n::h('test-on') ?></legend>
-<?php foreach (['own', 'edit', 'recent'] as $choice) : ?>
+<?php foreach (['own', 'edit', 'log', 'recent', ...($source ? ['hits'] : [])] as $choice) : ?>
         <label class="radio-inline"><input type="radio" name="on" value="<?= $choice ?>"<?= $on === $choice ? ' checked' : '' ?>> <?= I18n::h("test-$choice") ?></label>
 <?php endforeach ?>
     </fieldset>
@@ -104,8 +148,8 @@ $tree = function (array $parts) use (&$tree): void {
         </details>
     </div>
 
-    <div class="row for-edit for-recent">
-        <div class="form-group col-sm-4">
+    <div class="row for-edit for-log for-recent for-hits">
+        <div class="form-group col-sm-4 for-edit for-log for-recent">
             <label for="test-wiki"><?= I18n::h('wiki') ?></label>
             <input type="text" class="form-control" id="test-wiki" name="wiki" value="<?= e($wiki) ?>" placeholder="<?= I18n::h('wiki-placeholder') ?>" autocapitalize="off" autocorrect="off" spellcheck="false">
         </div>
@@ -113,7 +157,11 @@ $tree = function (array $parts) use (&$tree): void {
             <label for="revision"><?= I18n::h('test-revision') ?></label>
             <input type="text" class="form-control" id="revision" name="revision" value="<?= e($revision) ?>" autocapitalize="off">
         </div>
-        <div class="form-group col-xs-6 col-sm-3 for-recent">
+        <div class="form-group col-sm-8 for-log">
+            <label for="log"><?= I18n::h('test-log-number') ?></label>
+            <textarea class="form-control" id="log" name="log" rows="2" dir="ltr" autocapitalize="off" spellcheck="false"><?= e($log) ?></textarea>
+        </div>
+        <div class="form-group col-xs-6 col-sm-2 for-recent for-hits">
             <label for="limit"><?= I18n::h('test-limit') ?></label>
             <select class="form-control" id="limit" name="limit">
 <?php foreach ([25, 50, 100] as $count) : ?>
@@ -121,6 +169,12 @@ $tree = function (array $parts) use (&$tree): void {
 <?php endforeach ?>
             </select>
         </div>
+<?php foreach (['byuser', 'bypage'] as $field) : ?>
+        <div class="form-group col-xs-6 col-sm-3 for-recent">
+            <label for="<?= $field ?>"><?= I18n::h("test-$field") ?></label>
+            <input type="text" class="form-control" id="<?= $field ?>" name="<?= $field ?>" value="<?= e($$field) ?>" autocapitalize="off">
+        </div>
+<?php endforeach ?>
         <div class="checkbox col-sm-12 for-recent">
             <label><input type="checkbox" name="anon" value="1"<?= $anon ? ' checked' : '' ?>> <?= I18n::h('test-anon') ?></label>
         </div>
@@ -135,23 +189,43 @@ $tree = function (array $parts) use (&$tree): void {
 
 <div id="result">
 <?php $message && alert(...$message) ?>
+<?php if ($copy) : ?>
+    <p><?= I18n::h('test-log-copy') ?> <a href="<?= e($copy) ?>"><?= I18n::h('test-log-open') ?></a></p>
+<?php endif ?>
 
 <?php if ($one) : ?>
 <?php if ($edit) : ?>
-    <p><a href="<?= e($edit['url']) ?>"><?= e($edit['title']) ?></a> &middot; <bdi><?= e($edit['user']) ?></bdi> &middot; <?= e(substr($edit['time'], 0, 10)) ?></p>
+    <p><?= $edit['url'] === '' ? e($edit['title']) : '<a href="' . e($edit['url']) . '">' . e($edit['title']) . '</a>' ?><?= $edit['user'] === '' ? '' : ' &middot; <bdi>' . e($edit['user']) . '</bdi>' ?><?= $edit['time'] === '' ? '' : ' &middot; ' . e(substr($edit['time'], 0, 10)) ?></p>
 <?php endif ?>
 <?php $one['error'] ? alert('danger', I18n::html($one['error'])) : alert($one['matched'] ? 'success' : 'info', '<strong>' . I18n::h($one['matched'] ? 'test-matches' : 'test-no-match') . '</strong>') ?>
     <div class="panel panel-default">
         <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('test-details') ?></h2></div>
-        <div class="panel-body">
+        <div class="panel-body details">
+<?php if (count($one['parts']) > 1) : ?>
+            <div class="checkbox"><label><input type="checkbox" class="decided"> <?= I18n::h('test-decided') ?></label></div>
+<?php endif ?>
 <?php $tree($one['parts']) ?>
             <p class="text-muted"><?= I18n::h('test-conditions', $one['conditions']) ?></p>
 <?php if ($one['missing']) : ?>
             <p class="text-muted"><?= I18n::h('test-missing', implode(', ', $one['missing'])) ?></p>
 <?php endif ?>
+<?php if (!isset($edit['log'])) : ?>
             <p class="text-muted"><?= I18n::h('test-note') ?></p>
+<?php endif ?>
         </div>
     </div>
+    <details>
+        <summary><?= I18n::h('test-vars') ?></summary>
+        <div class="table-responsive">
+        <table class="table table-condensed">
+            <tbody>
+<?php foreach ($one['vars'] as $name => $value) : ?>
+                <tr><th scope="row"><code><?= e($name) ?></code></th><td class="value"><bdi><?= e($value) ?></bdi></td></tr>
+<?php endforeach ?>
+            </tbody>
+        </table>
+        </div>
+    </details>
 <?php endif ?>
 
 <?php if ($many) : ?>
@@ -160,39 +234,30 @@ $tree = function (array $parts) use (&$tree): void {
     $undone = count(array_filter($matched, static fn ($edit) => $edit['undone']));
     $experienced = count(array_filter($matched, static fn ($edit) => ($edit['editcount'] ?? 0) > 500));
     $many['tested'] ? alert($matched ? 'success' : 'info', '<strong>' . I18n::h('test-many', count($matched), $many['tested']) . '</strong>'
-        . ($matched ? '<br>' . I18n::h('test-undone', $undone) : '')
+        . ($matched && !isset($matched[0]['log']) ? '<br>' . I18n::h('test-undone', $undone) : '')
         . ($experienced ? ' ' . I18n::h('test-experienced', $experienced) : '')) : (!$many['errors'] && alert('info', I18n::h('test-none')));
     $many['errors'] && alert('danger', I18n::h('test-errors', $many['errors'], $many['error']));
 ?>
-<?php if ($matched) : ?>
-    <ul class="list-group">
-<?php foreach ($matched as $edit) : ?>
-        <li class="list-group-item">
-            <a href="<?= e($edit['url']) ?>"><?= e($edit['title']) ?></a>
-            <span class="<?= $edit['size'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $edit['size'] > 0 ? '+' : '' ?><?= number_format($edit['size']) ?></span>
-<?php if ($edit['undone']) : ?>
-            <span class="label label-default"><?= I18n::h('undone') ?></span>
-<?php endif ?>
-            <br><small class="text-muted"><bdi><?= e($edit['user']) ?></bdi> &middot; <bdi><?= e(mb_strimwidth($edit['summary'], 0, 140, '…')) ?></bdi></small>
-        </li>
-<?php endforeach ?>
-    </ul>
+<?php $matched && $edits($matched) ?>
+<?php if ($many['lost']) : ?>
+    <h2><?= I18n::h('test-lost', count($many['lost'])) ?></h2>
+<?php $edits($many['lost']) ?>
+<?php elseif ($many['compared'] && $many['tested']) : ?>
+    <p><?= I18n::h('test-lost-none') ?></p>
 <?php endif ?>
 <?php if ($many['rates']) : ?>
     <div class="panel panel-default">
         <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('test-rates') ?></h2></div>
         <div class="panel-body">
             <p><?= I18n::h('test-rates-help') ?></p>
-            <ul class="rates">
-<?php foreach ($many['rates'] as $rate) : ?>
-                <li><strong><?= $rate['share'] ?>%</strong> <progress max="100" value="<?= $rate['share'] ?>"></progress> <code dir="ltr"><?= e($rate['code']) ?></code></li>
-<?php endforeach ?>
-            </ul>
+<?php $rates($many['rates']) ?>
             <p class="text-muted"><?= I18n::h('test-average', $many['conditions']) ?></p>
 <?php if ($many['missing']) : ?>
             <p class="text-muted"><?= I18n::h('test-missing', implode(', ', $many['missing'])) ?></p>
 <?php endif ?>
+<?php if (!isset($many['matched'][0]['log']) && !isset($many['lost'][0]['log'])) : ?>
             <p class="text-muted"><?= I18n::h('test-note') ?></p>
+<?php endif ?>
         </div>
     </div>
 <?php endif ?>

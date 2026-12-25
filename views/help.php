@@ -8,6 +8,7 @@
     <li><a href="#checks">Writing a check</a></li>
     <li><a href="#patterns">Patterns</a></li>
     <li><a href="#conditions">Conditions</a></li>
+    <li><a href="#debug">Finding out why</a></li>
     <li><a href="#save">Putting a filter on a wiki</a></li>
     <li><a href="#global">Global filters</a></li>
     <li><a href="#limits">What this tool can't do</a></li>
@@ -86,6 +87,22 @@ page_namespace == 0 &amp;
 <p>All filters of a wiki share one limit of conditions for each edit. Nearly every comparison and function uses one. Over the limit, the edit gets a tag and filters that are left may not run.</p>
 <p>A filter stops at the first check joined with <code>&amp;</code> that is false. So put light checks that are rarely true first, like <code>action</code>, namespace and user groups, and patterns last. "Lighter version" in <a href="check.php">Check</a> does this for you and keeps what the filter matches.</p>
 
+<h2 id="debug">Finding out why</h2>
+<p><a href="test.php">Test</a> shows what each check said, the values it looked at and the text it found. Checks after the first false one are not needed on a wiki. They are worked out here anyway, so you see everything that has to change.</p>
+<div class="table-responsive">
+<table class="table table-bordered">
+    <thead><tr><th>You have</th><th>Test on</th></tr></thead>
+    <tbody>
+        <tr><td>A text you made up</td><td>My own text. "More details" has the user, page and action.</td></tr>
+        <tr><td>An edit that was saved</td><td>One edit</td></tr>
+        <tr><td>An edit that was stopped, a move or a new account</td><td>Abuse log entry. Some wikis show the details only to users with more rights. Then paste the entry as JSON.</td></tr>
+        <tr><td>A vandal or a page to watch</td><td>Latest edits, with only that user or page</td></tr>
+        <tr><td>A filter you changed</td><td>What it matched before. It lists what is no longer matched. On wikis with a closed log only saved edits are there.</td></tr>
+    </tbody>
+</table>
+</div>
+<p>To load an older version of a filter, paste its link from the history, like <code>https://en.wikipedia.org/wiki/Special:AbuseFilter/history/1/item/2</code>, as the filter number.</p>
+
 <h2 id="save">Putting a filter on a wiki</h2>
 <ol>
     <li>Test it here with an edit it should catch and one it should not.</li>
@@ -110,7 +127,7 @@ page_namespace == 0 &amp;
 <ul>
     <li>Load private filters. Most global filters are private. If you can see the rules, paste them.</li>
     <li>Save to a wiki. Copy the rules or the import text.</li>
-    <li>Know everything a wiki knows. Test works out links, signatures and diffs itself, so they can differ a little. It says when something is missing.</li>
+    <li>Know everything a wiki knows. Except for log entries, Test works out links, signatures and diffs itself, so they can differ a little. It says when something is missing.</li>
 </ul>
 <p>What you paste is not stored. The full list of what filters can do is on <a href="https://www.mediawiki.org/wiki/Extension:AbuseFilter/Rules_format">mediawiki.org</a>.</p>
 </div>

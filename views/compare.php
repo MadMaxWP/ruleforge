@@ -46,7 +46,7 @@ require_once __DIR__ . '/parts.php';
 <?php $same && alert('success', I18n::h($same)) ?>
 <?php if ($lines) : ?>
 <h2><?= I18n::h('compare-diff') ?></h2>
-<?php difference($lines) ?>
+<?php difference($lines, false, true) ?>
 <?php endif ?>
 <?php if ($notes !== null) : ?>
 <?php if ($notes) : ?>

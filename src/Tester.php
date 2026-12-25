@@ -103,6 +103,27 @@ class Tester
         return array_values(array_unique($links));
     }
 
+    /** a log entry copied from the api, or only its variables. null when it can't be read */
+    public static function pasted(string $json, Wiki $wiki): ?array
+    {
+        $data = json_decode($json, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        $entry = $data['query']['abuselog'][0] ?? (isset($data['details']) ? $data : ['details' => $data]);
+        if (!is_array($entry) || !is_array($entry['details'] ?? null)) {
+            return null;
+        }
+        $vars = [];
+        foreach ($entry['details'] as $name => $value) {
+            if (is_string($name) && Catalog::variable(Catalog::deprecated()[$name] ?? $name) && (!is_array($value) || array_filter($value, is_scalar(...)) === $value)) {
+                $vars[$name] = $value;
+            }
+        }
+        $text = static fn (string $key) => is_scalar($entry[$key] ?? null) ? $entry[$key] : null;
+        return $wiki->entry(['details' => $vars] + array_filter(['id' => $text('id'), 'title' => $text('title'), 'user' => $text('user'), 'timestamp' => $text('timestamp')], static fn ($value) => $value !== null));
+    }
+
     /** one edit in detail */
     public static function one(string $code, array $vars): array
     {
@@ -115,64 +136,108 @@ class Tester
         } catch (SyntaxError $problem) {
             $error = I18n::t($problem->key, ...array_map(strval(...), $problem->params));
         }
+        $conditions = $evaluator->conditions;
+        $missing = array_keys($evaluator->missing);
         return [
             'matched' => $matched,
             'error' => $error,
-            'conditions' => $evaluator->conditions,
-            'missing' => array_keys($evaluator->missing),
-            'parts' => $filter->condition() ? self::parts($filter, $filter->condition(), $evaluator, 0) : [],
+            'conditions' => $conditions,
+            'missing' => $missing,
+            'parts' => $filter->condition() ? self::parts($filter, $filter->condition(), $evaluator, clone $evaluator) : [],
+            'vars' => self::shown($vars),
         ];
     }
 
-    /** the tree of checks with what came out. null is "was not needed" */
-    private static function parts(Filter $filter, Node $node, Evaluator $evaluator, int $depth): array
+    /**
+     * the tree of checks with what came out
+     *
+     * @param Evaluator $spare works out the checks that weren't needed
+     * @param bool $short leaves out the values and the matches
+     */
+    private static function parts(Filter $filter, Node $node, Evaluator $evaluator, Evaluator $spare, int $depth = 0, bool $short = false): array
     {
         $rows = [];
-        $chain = $node->type === 'logic' && $node->op !== '^' ? $node->chain() : [$node];
-        foreach ($chain as $part) {
+        $joined = $node->type === 'logic' && $node->op !== '^';
+        $whole = ($evaluator->seen[spl_object_id($node)] ?? null)?->bool();
+        foreach ($joined ? $node->chain() : [$node] as $part) {
             $value = $evaluator->seen[spl_object_id($part)] ?? null;
+            $other = $value;
+            if (!$value) {
+                try {
+                    $other = $spare->run($part);
+                } catch (SyntaxError) {
+                }
+            }
+            $seen = $value ? $evaluator->seen : $spare->seen;
             $inner = $part->type === 'not' ? $part->children[0] : $part;
             $group = $inner->type === 'logic' && $inner->op !== '^' && $depth < 5;
             $rows[] = [
                 'code' => preg_replace('/\s+/', ' ', $part->source($filter->code)),
-                'result' => $value?->bool(),
+                'result' => $other?->bool(),
+                'needed' => $value !== null,
+                // in a & b & c that came out false only the false one matters
+                'decided' => $value && (!$joined || $whole === ($node->op === '&') || $value->bool() === $whole),
                 'join' => $group ? $inner->op : '',
-                'items' => $group ? self::parts($filter, $inner, $evaluator, $depth + 1) : [],
-                'values' => $group ? [] : self::values($inner, $evaluator),
+                'not' => $group && $part->type === 'not',
+                'items' => $group ? self::parts($filter, $inner, $evaluator, $spare, $depth + 1, $short) : [],
+                'values' => $group || $short ? [] : self::values($filter, $inner, $seen),
+                'found' => $group || $short ? [] : Found::in($inner, $seen),
             ];
         }
         return $rows;
     }
 
-    /** what the variables of a check were */
-    private static function values(Node $node, Evaluator $evaluator): array
+    /** what the variables, counts and lengths of a check were */
+    private static function values(Filter $filter, Node $node, array $seen): array
     {
         $values = [];
         foreach ($node->walk() as $part) {
-            $value = $evaluator->seen[spl_object_id($part)] ?? null;
-            if ($value && $part->isVar() && $part->type === 'atom') {
-                $native = $value->native();
-                $text = is_array($native) ? implode(' ↵ ', array_map(static fn ($item) => is_scalar($item) ? (string)$item : '…', $native)) : var_export($native, true);
-                $values[$part->name()] = mb_strimwidth(is_string($native) ? $native : $text, 0, 120, '…');
+            $value = $seen[spl_object_id($part)] ?? null;
+            if (!$value) {
+                continue;
+            }
+            if ($part->isVar() && $part->type === 'atom') {
+                $values[$part->name()] = self::short($value->native());
+            } elseif ($part !== $node && in_array($part->type, ['call', 'sum', 'mul', 'index'], true)
+                && (in_array($value->type, ['int', 'float'], true) || in_array($part->op, ['norm', 'ccnorm'], true))) {
+                $values[mb_strimwidth(preg_replace('/\s+/', ' ', $part->source($filter->code)), 0, 80, '…')] = self::short($value->native());
             }
         }
         return $values;
     }
 
+    private static function short(mixed $value, int $length = 120): string
+    {
+        $text = is_array($value) ? implode(' ↵ ', array_map(static fn ($item) => is_scalar($item) ? (string)$item : '…', $value))
+            : (is_string($value) ? $value : strtolower(var_export($value, true)));
+        return mb_strimwidth(mb_scrub($text), 0, $length, '…');
+    }
+
+    /** every variable of an edit, cut to a size that fits a page. @return array<string, string> */
+    private static function shown(array $vars): array
+    {
+        ksort($vars);
+        return array_map(static fn ($value) => self::short(is_array($value) ? array_values($value) : $value, 600), $vars);
+    }
+
     /**
      * many edits at once
-     * @param array[] $edits from Wiki::recent()
+     * @param array[] $edits from Wiki::recent() or Wiki::hits()
+     * @param ?string $before older rules, to see what changed
+     * @param bool $caught the filter matched all of these on the wiki
      */
-    public static function many(string $code, array $edits): array
+    public static function many(string $code, array $edits, ?string $before = null, bool $caught = false): array
     {
         $filter = new Filter($code);
-        $required = $filter->required();
-        $rates = array_fill(0, count($required), 0);
-        $assigned = $filter->assigned !== [];
-        $deadline = microtime(true) + 15;
-        $result = ['tested' => 0, 'matched' => [], 'errors' => 0, 'error' => null, 'conditions' => 0, 'missing' => [], 'rates' => []];
+        $old = null;
+        try {
+            $old = $before === null || $caught ? null : new Filter($before);
+        } catch (SyntaxError) {
+        }
+        $start = microtime(true);
+        $result = ['tested' => 0, 'matched' => [], 'lost' => [], 'errors' => 0, 'error' => null, 'conditions' => 0, 'missing' => [], 'rates' => [], 'compared' => $caught || $old?->root];
         foreach ($edits as $edit) {
-            if (microtime(true) > $deadline) {
+            if (microtime(true) > $start + 15) {
                 break;
             }
             $evaluator = new Evaluator($edit['vars'], 1.0);
@@ -186,26 +251,40 @@ class Tester
             $result['tested']++;
             $result['conditions'] += $evaluator->conditions;
             $result['missing'] += $evaluator->missing;
-            if ($matched) {
-                $result['matched'][] = array_diff_key($edit, ['vars' => 0]) + ['editcount' => $edit['vars']['user_editcount'] ?? null];
-            }
-            if (!$assigned) {
-                foreach ($required as $i => $part) {
-                    try {
-                        $rates[$i] += (int)(new Evaluator($edit['vars'], 0.5))->matches($part);
-                    } catch (SyntaxError) {
-                    }
+            $did = $caught ?: null;
+            if ($old?->root) {
+                try {
+                    $did = (new Evaluator($edit['vars'], 1.0))->matches($old->root);
+                } catch (SyntaxError) {
                 }
             }
-        }
-        $tested = max(1, $result['tested']);
-        $result['conditions'] = round($result['conditions'] / $tested, 1);
-        $result['missing'] = array_keys($result['missing']);
-        if (!$assigned && count($required) > 1) {
-            foreach ($required as $i => $part) {
-                $result['rates'][] = ['code' => preg_replace('/\s+/', ' ', $part->source($code)), 'share' => (int)round($rates[$i] * 100 / $tested)];
+            $row = array_diff_key($edit, ['vars' => 0]) + ['editcount' => $edit['vars']['user_editcount'] ?? null, 'new' => $matched && $did === false, 'found' => []];
+            if ($matched) {
+                $result['matched'][] = ['found' => Found::in($filter->root, $evaluator->seen, 2)] + $row;
+            } elseif ($did) {
+                $result['lost'][] = $row;
+            }
+            // looking at every check takes longer than stopping early
+            if ($filter->condition() && microtime(true) < $start + 7) {
+                self::add($result['rates'], self::parts($filter, $filter->condition(), $evaluator, clone $evaluator, 0, true));
             }
         }
+        $result['conditions'] = round($result['conditions'] / max(1, $result['tested']), 1);
+        $result['missing'] = array_keys($result['missing']);
+        if (count($result['rates']) === 1 && !$result['rates'][0]['items']) {
+            $result['rates'] = [];
+        }
         return $result;
+    }
+
+    /** counts how often every check was true */
+    private static function add(array &$rates, array $parts): void
+    {
+        foreach ($parts as $i => $part) {
+            $rates[$i] ??= ['code' => $part['code'], 'join' => $part['join'], 'not' => $part['not'], 'true' => 0, 'known' => 0, 'items' => []];
+            $rates[$i]['true'] += (int)$part['result'];
+            $rates[$i]['known'] += $part['result'] === null ? 0 : 1;
+            self::add($rates[$i]['items'], $part['items']);
+        }
     }
 }

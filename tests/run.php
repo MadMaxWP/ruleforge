@@ -300,6 +300,23 @@ foreach (['page_namespace in [0, 12]' => 'warning-number-in-list', 'summary rlik
     same(true, in_array($key, keys($code), true), "$key for $code");
 }
 
+// what a test shows
+$one = Tester::one('page_namespace == 1 & added_lines irlike "BUY\s+now" & rcount("a", summary) > 1', Tester::own(['new' => "x\nplease buy  now ok", 'summary' => 'aaa']));
+same([false, true, true], array_column($one['parts'], 'result'), 'checks that were not needed');
+same([true, false, false], array_column($one['parts'], 'needed'), 'needed checks');
+same([true, false, false], array_column($one['parts'], 'decided'), 'checks that decided');
+same(1, $one['conditions'], 'conditions without the extra checks');
+same('buy  now', $one['parts'][1]['found'][0][1], 'found text');
+same('3', $one['parts'][2]['values']['rcount("a", summary)'], 'value of a count');
+same('गाली', Tester::one('added_lines contains "गाली"', Tester::own(['new' => str_repeat('यह ', 40) . 'गाली' . str_repeat(' है', 40)]))['parts'][0]['found'][0][1], 'found text in hindi');
+$log = Tester::pasted('{"query":{"abuselog":[{"id":7,"title":"T","details":{"action":"move","moved_from_title":"A","oops<":"x","user_groups":[["x"]]}}]}}', Wiki::find('hiwiki'));
+same([['action' => 'move', 'moved_from_title' => 'A'], 'T'], [$log['vars'], $log['title']], 'pasted log entry');
+same([null, null, null], [Tester::pasted('{x', Wiki::find('hiwiki')), Tester::pasted('{"details":5}', Wiki::find('hiwiki')), Tester::pasted('{"a":1}', Wiki::find('hiwiki'))], 'pasted nonsense');
+$edits = array_map(static fn ($n) => ['id' => $n, 'vars' => Tester::own(['summary' => $n % 2 ? 'spam' : 'scam'])], range(1, 4));
+$many = Tester::many('x := "spam"; summary contains x & action == "edit"', $edits, 'summary contains "scam"');
+same([[1, 3], [2, 4], [true, true]], [array_column($many['matched'], 'id'), array_column($many['lost'], 'id'), array_column($many['matched'], 'new')], 'new and lost matches');
+same([[2, 4], [4, 4]], array_map(static fn ($rate) => [$rate['true'], $rate['known']], $many['rates']), 'how often checks are true');
+
 // every text that is asked for exists
 foreach ([...glob(__DIR__ . '/../src/*.php'), ...glob(__DIR__ . '/../views/*.php'), ...glob(__DIR__ . '/../public_html/*.*')] as $file) {
     preg_match_all('/(?:I18n::[th]|\bt)\(\s*\'([a-z][\w-]*[a-z\d])\'/', file_get_contents($file), $m);

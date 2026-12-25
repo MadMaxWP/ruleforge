@@ -7,15 +7,20 @@ use Ruleforge\{Filter, I18n, Lint, Load, SyntaxError, Tester, Wiki, WikiError};
 $code = field('rules');
 $wiki = field('wiki');
 $source = field('source');
-$on = in_array(field('on'), ['own', 'edit', 'recent'], true) ? field('on') : 'own';
+$on = in_array(field('on'), ['own', 'edit', 'log', 'recent', 'hits'], true) ? field('on') : 'own';
+// the details button of an edit in a list
+if (preg_match('/^(edit|log):(\d+)$/', field('open'), $m)) {
+    [, $on, $_POST[$m[1] === 'edit' ? 'revision' : 'log']] = $m;
+}
 $data = [
     'on' => $on, 'wiki' => $wiki, 'id' => field('id'), 'message' => null, 'one' => null, 'many' => null, 'edit' => null,
     'own' => array_combine(array_keys(Tester::OWN), array_map(field(...), array_keys(Tester::OWN), Tester::OWN)),
     'revision' => field('revision'), 'limit' => max(10, min(100, (int)field('limit', '50'))), 'anon' => field('anon') !== '',
+    'log' => field('log'), 'byuser' => trim(field('byuser')), 'bypage' => trim(field('bypage')), 'copy' => null,
 ];
 
 try {
-    if (strlen($code) > 200_000 || strlen($data['own']['old'] . $data['own']['new']) > 4_000_000) {
+    if (strlen($code) > 200_000 || strlen($data['own']['old'] . $data['own']['new'] . $data['log']) > 4_000_000) {
         throw new WikiError(I18n::t('too-long'));
     }
     if ($code === '' && $data['id'] !== '') {
@@ -44,10 +49,34 @@ try {
             $data['edit'] = $from->edit($number);
             $data['wiki'] = $from->host;
             $data['one'] = Tester::one($code, $data['edit']['vars']);
-        } else {
-            $from = Wiki::find($wiki ?: 'en.wikipedia.org');
+        } elseif ($on === 'log') {
+            $log = trim($data['log']);
+            $from = Wiki::find(preg_match('~^(?:https?:)?//~', $log) ? $log : ($wiki ?: 'en.wikipedia.org'));
             $data['wiki'] = $from->host;
-            $data['many'] = Tester::many($code, $from->recent($data['limit'], $data['anon']));
+            if (str_starts_with($log, '{')) {
+                $data['edit'] = Tester::pasted($log, $from) ?? throw new WikiError(I18n::t('test-log-unread'));
+            } else {
+                $number = preg_match('~(\d+)\D*$~', $log, $m) ? (int)$m[1] : 0;
+                $data['copy'] = $number ? $from->logLink($number) : null;
+                $data['edit'] = $from->log($number);
+                $data['copy'] = null;
+            }
+            $data['one'] = Tester::one($code, $data['edit']['vars']);
+        } else {
+            $known = $source === '' ? null : Load::source($source, $code);
+            $before = $known && $known['changed'] ? $known['filter']['pattern'] : null;
+            if ($on === 'hits') {
+                if (!$known) {
+                    throw new WikiError(I18n::t('test-hits-none'));
+                }
+                $from = Wiki::find($known['host']);
+                $edits = $from->hits($known['id'], $data['limit']);
+            } else {
+                $from = Wiki::find($wiki ?: 'en.wikipedia.org');
+                $edits = $from->recent($data['limit'], $data['anon'], $data['byuser'], $data['bypage']);
+            }
+            $data['wiki'] = $from->host;
+            $data['many'] = Tester::many($code, $edits, $before, $on === 'hits');
         }
     }
 } catch (WikiError $error) {

@@ -72,6 +72,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php if ($row['most'] !== null) : ?>
             <?= $row['hits'] !== null ? '&middot;' : '' ?> <?= I18n::h('scan-conditions') ?>: <?= $row['least'] ?>&ndash;<?= $row['most'] ?>
 <?php endif ?>
+<?php if ($row['actions']) : ?>
+            &middot; <?= e(implode(', ', $row['actions'])) ?>
+<?php endif ?>
 <?php if ($row['lighter']) : ?>
             &middot; <?= I18n::h('scan-lighter') ?>
 <?php endif ?>

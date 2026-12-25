@@ -53,11 +53,15 @@ footer p { margin: 0 0 3px; }
 .code .copy { position: absolute; top: 5px; inset-inline-end: 5px; }
 .code pre { min-height: 40px; padding-inline-end: 65px; }
 .diff { padding: 0; }
-.diff span { display: block; padding: 0 10px; margin-bottom: -1.43em; }
+.diff span { display: block; padding: 0 10px; }
 .diff .added { background: #dff0d8; }
 .diff .removed { background: #f2dede; }
 .diff .added b { background: #a6dba0; }
 .diff .removed b { background: #e8a5a5; }
+.diff .far { display: none; }
+.diff.show-far .far { display: block; }
+.diff.show-far .gap { display: none; }
+.diff.numbers span[data-line]::before { content: attr(data-line); display: inline-block; min-width: 2.5em; opacity: .6; }
 .edits { display: inline-block; margin-top: 5px; color: inherit; background: none; padding: 0; }
 .edits del { background: #f2dede; }
 .edits ins { background: #dff0d8; text-decoration: none; }
@@ -65,7 +69,11 @@ footer p { margin: 0 0 3px; }
 .words, .results { padding-inline-start: 20px; }
 .words li, .results li, .rates li { margin: 5px 0; }
 .results, .rates { list-style: none; padding-inline-start: 0; }
-.results .results { padding-inline-start: 20px; }
+.results .results, .rates .rates { padding-inline-start: 20px; }
+.details:has(.decided:checked) .minor { display: none; }
+.found { overflow-wrap: anywhere; }
+mark { padding: 0 1px; }
+.table-responsive > .table > tbody > tr > td.value { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rates strong { display: inline-block; min-width: 40px; }
 .marked { white-space: pre-wrap; }
 
@@ -100,10 +108,12 @@ footer p { margin: 0 0 3px; }
 #test fieldset .radio-inline, #test .radio { margin-bottom: 10px; }
 
 /* only the boxes of the chosen test */
-#test .for-own, #test .for-edit, #test .for-recent { display: none; }
+#test .for-own, #test .for-edit, #test .for-log, #test .for-recent, #test .for-hits { display: none; }
 #test:has(input[value="own"]:checked) .for-own,
 #test:has(input[value="edit"]:checked) .for-edit,
-#test:has(input[value="recent"]:checked) .for-recent { display: block; }
+#test:has(input[value="log"]:checked) .for-log,
+#test:has(input[value="recent"]:checked) .for-recent,
+#test:has(input[value="hits"]:checked) .for-hits { display: block; }
 
 .waiting button[type="submit"] { opacity: .5; pointer-events: none; }
 

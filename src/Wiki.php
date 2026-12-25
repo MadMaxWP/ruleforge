@@ -20,6 +20,8 @@ class Wiki
     /** global filters from meta run on every public wiki but these */
     private const NO_GLOBALS = ['en.wikipedia.org', 'ja.wikipedia.org'];
 
+    private const LOG = 'ids|user|title|action|result|timestamp|revid|details';
+
     /** @var (callable(string, array): array)|null for the tests */
     public static $fake = null;
 
@@ -144,14 +146,7 @@ class Wiki
         if ($found !== false) {
             return $found;
         }
-        if (self::$fake) {
-            $html = (self::$fake)($meta->host, ['page' => 'Special:AbuseFilter'])['html'] ?? '';
-        } else {
-            $curl = curl_init("https://$meta->host/w/index.php?title=Special:AbuseFilter&limit=500&uselang=en");
-            curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_USERAGENT => self::AGENT, CURLOPT_ENCODING => '', CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20]);
-            $html = (string)curl_exec($curl);
-        }
-        preg_match_all('~_col_af_id"><a[^>]*>(\d+)</a>.*?_col_af_enabled">([^<]*)<~s', $html, $m, PREG_SET_ORDER);
+        preg_match_all('~_col_af_id"><a[^>]*>(\d+)</a>.*?_col_af_enabled">([^<]*)<~s', $meta->page('Special:AbuseFilter'), $m, PREG_SET_ORDER);
         $found = [];
         foreach ($m as [, $id, $status]) {
             if (str_contains($status, 'Global')) {
@@ -270,11 +265,102 @@ class Wiki
         return $edit;
     }
 
-    /** the latest edits, newest first. @return array[] */
-    public function recent(int $limit, bool $newcomers = false): array
+    /** the latest edits, of everybody, one user or one page. newest first. @return array[] */
+    public function recent(int $limit, bool $newcomers = false, string $user = '', string $page = ''): array
     {
-        $params = ['action' => 'query', 'list' => 'recentchanges', 'rctype' => 'edit|new', 'rcprop' => 'ids', 'rcshow' => '!bot' . ($newcomers ? '|anon' : ''), 'rclimit' => $limit];
-        $ids = array_column($this->get($params, 120)['query']['recentchanges'] ?? [], 'revid');
+        if ($page !== '') {
+            $reply = $this->get(['action' => 'query', 'prop' => 'revisions', 'titles' => $page, 'rvprop' => 'ids', 'rvlimit' => $limit] + ($user === '' ? [] : ['rvuser' => $user]), 120);
+            $ids = array_column($reply['query']['pages'][0]['revisions'] ?? [], 'revid');
+        } elseif ($user !== '') {
+            $reply = $this->get(['action' => 'query', 'list' => 'usercontribs', 'ucuser' => $user, 'ucprop' => 'ids', 'uclimit' => $limit], 120);
+            $ids = array_column($reply['query']['usercontribs'] ?? [], 'revid');
+        } else {
+            $params = ['action' => 'query', 'list' => 'recentchanges', 'rctype' => 'edit|new', 'rcprop' => 'ids', 'rcshow' => '!bot' . ($newcomers ? '|anon' : ''), 'rclimit' => $limit];
+            $ids = array_column($this->get($params, 120)['query']['recentchanges'] ?? [], 'revid');
+        }
+        return $this->saved($ids);
+    }
+
+    /** what a filter matched, newest first. most wikis only show everybody the edits that were saved. @return array[] */
+    public function hits(int $filter, int $limit): array
+    {
+        $params = ['action' => 'query', 'list' => 'abuselog', 'aflfilter' => $filter, 'afllimit' => $limit];
+        try {
+            $entries = $this->get($params + ['aflprop' => self::LOG], 120)['query']['abuselog'] ?? [];
+            return array_values(array_filter(array_map($this->entry(...), $entries)));
+        } catch (WikiError) {
+            $entries = $this->get($params + ['aflprop' => 'ids|revid'], 120)['query']['abuselog'] ?? [];
+            return $this->saved(array_column($entries, 'revid'));
+        }
+    }
+
+    /** one entry of the abuse log */
+    public function log(int $id): array
+    {
+        try {
+            $entry = $this->get($this->logQuery($id), 600)['query']['abuselog'][0] ?? null;
+        } catch (WikiError) {
+            throw new WikiError(I18n::t('wiki-log-hidden', $this->host));
+        }
+        return $this->entry($entry ?? []) ?? throw new WikiError(I18n::t('wiki-no-log', (string)$id));
+    }
+
+    /** where somebody with more rights can copy the entry from */
+    public function logLink(int $id): string
+    {
+        return "https://$this->host/w/api.php?" . http_build_query($this->logQuery($id) + ['format' => 'json', 'formatversion' => 2]);
+    }
+
+    private function logQuery(int $id): array
+    {
+        return ['action' => 'query', 'list' => 'abuselog', 'afllogid' => $id, 'aflprop' => self::LOG];
+    }
+
+    /** a log entry in the form of an edit. @return ?array null when its details are hidden */
+    public function entry(array $entry): ?array
+    {
+        $vars = $entry['details'] ?? null;
+        if (!is_array($vars) || !$vars) {
+            return null;
+        }
+        $id = (int)($entry['id'] ?? 0);
+        return [
+            'id' => $id,
+            'log' => true,
+            'title' => (string)($entry['title'] ?? $vars['page_prefixedtitle'] ?? $vars['account_name'] ?? ''),
+            'user' => (string)($entry['user'] ?? $vars['user_name'] ?? ''),
+            'summary' => is_string($vars['summary'] ?? null) ? $vars['summary'] : '',
+            'time' => (string)($entry['timestamp'] ?? ''),
+            'size' => (int)($vars['edit_delta'] ?? 0),
+            'undone' => false,
+            'url' => $id ? $this->url("Special:AbuseLog/$id") : '',
+            'vars' => $vars,
+        ];
+    }
+
+    /** the rules of a filter as they were, from its history */
+    public function version(int $filter, int $item): ?string
+    {
+        $html = $this->page("Special:AbuseFilter/history/$filter/item/$item");
+        return preg_match('~<textarea[^>]*\bname="wpFilterRules"[^>]*>(.*?)</textarea>~s', $html, $m) ? html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : null;
+    }
+
+    /** a special page, for the few things the api doesn't have */
+    private function page(string $title): string
+    {
+        if (self::$fake) {
+            return (self::$fake)($this->host, ['page' => $title])['html'] ?? '';
+        }
+        $curl = curl_init("https://$this->host/w/index.php?" . http_build_query(['title' => $title, 'limit' => 500, 'uselang' => 'en']));
+        curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_USERAGENT => self::AGENT, CURLOPT_ENCODING => '', CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20,
+            // the name of the page is different on every wiki
+            CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS]);
+        return (string)curl_exec($curl);
+    }
+
+    /** @param int[] $ids @return array[] */
+    private function saved(array $ids): array
+    {
         $revisions = $this->revisions($ids);
         krsort($revisions);
         return $this->edits(array_values($revisions));

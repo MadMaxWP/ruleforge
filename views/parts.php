@@ -44,6 +44,9 @@ function source(?array $source, ?string $last = null): void
     if (!($filter['enabled'] ?? true)) {
         $more[] = I18n::h('check-disabled');
     }
+    if (!empty($filter['actions'])) {
+        $more[] = e(implode(', ', $filter['actions']));
+    }
     if ($source['global']) {
         $more[] = I18n::h($source['filter']['enabled'] ?? true ? 'global-runs' : 'global');
     }
@@ -53,6 +56,7 @@ function source(?array $source, ?string $last = null): void
     $text = trim(I18n::t('check-loaded', $source['id'], $source['host'], $filter['description'] ?? ''), ': ');
     echo '<p id="source"><a href="' . e($source['url']) . '">' . I18n::html($text) . '</a>'
         . ($more ? ' <span class="text-muted">&middot; ' . implode(' &middot; ', $more) . '</span>' : '')
+        . ' &middot; <a href="' . e(str_replace('AbuseFilter/', 'AbuseFilter/history/', $source['url'])) . '">' . I18n::h('source-history') . '</a>'
         . ' &middot; <a href="?">' . I18n::h('source-clear') . "</a></p>\n";
 }
 
@@ -83,8 +87,9 @@ function code(string $code, string $id): void
 /**
  * @param array[] $lines from Diff::lines()
  * @param bool $short leaves out the lines that are far from a change
+ * @param bool $numbers with line numbers, and the far lines are only folded
  */
-function difference(array $lines, bool $short = false): void
+function difference(array $lines, bool $short = false, bool $numbers = false): void
 {
     $near = [];
     $html = array_map(static fn ($line) => e($line[1]), $lines);
@@ -105,17 +110,26 @@ function difference(array $lines, bool $short = false): void
             }
         }
     }
-    echo '<pre class="diff" dir="ltr">';
+    $folds = $numbers && count(array_diff_key($lines, $near)) > 0;
+    if ($folds) {
+        echo '<p><button type="button" class="btn btn-default btn-sm unfold">' . I18n::h('compare-all') . "</button></p>\n";
+    }
+    echo '<pre class="diff' . ($numbers ? ' numbers' : '') . '" dir="ltr">';
     $gap = false;
+    $count = ['-' => 0, '+' => 0];
     foreach ($lines as $i => [$sign]) {
-        if ($short && !isset($near[$i])) {
-            echo $gap ? '' : "<span class=\"text-muted\">&hellip;</span>\n";
-            $gap = true;
+        $far = !isset($near[$i]);
+        $count['-'] += $sign === '+' ? 0 : 1;
+        $count['+'] += $sign === '-' ? 0 : 1;
+        if (($short || $numbers) && $far && !$gap) {
+            echo "<span class=\"text-muted gap\">&hellip;\n</span>";
+        }
+        $gap = $far;
+        if ($short && $far) {
             continue;
         }
-        $gap = false;
-        $class = ['+' => 'added', '-' => 'removed', ' ' => ''][$sign];
-        echo "<span class=\"$class\">$sign $html[$i]</span>\n";
+        $class = ['+' => 'added', '-' => 'removed', ' ' => ''][$sign] . ($numbers && $far ? 'far' : '');
+        echo "<span class=\"$class\"" . ($numbers ? ' data-line="' . $count[$sign === '-' ? '-' : '+'] . '"' : '') . ">$sign $html[$i]\n</span>";
     }
     echo "</pre>\n";
 }
