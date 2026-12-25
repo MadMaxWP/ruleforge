@@ -1,0 +1,20 @@
+{
+    "name": "madmaxwp/ruleforge",
+    "description": "Make, check and test MediaWiki abuse filters",
+    "type": "project",
+    "homepage": "https://ruleforge.toolforge.org/",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": "~8.4.0",
+        "ext-apcu": "*",
+        "ext-curl": "*",
+        "ext-intl": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ruleforge\\": "src/"
+        }
+    }
+}
