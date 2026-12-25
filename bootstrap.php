@@ -36,6 +36,20 @@ function asset(string $file): string
     return $file . '?' . hash_file('crc32b', __DIR__ . "/public_html/$file");
 }
 
+/** commit for the footer, the build keeps .git in the image */
+function commit(): string
+{
+    $head = trim((string)@file_get_contents(__DIR__ . '/.git/HEAD'));
+    if (str_starts_with($head, 'ref: ')) {
+        $ref = substr($head, 5);
+        $head = trim((string)@file_get_contents(__DIR__ . "/.git/$ref"));
+        if ($head === '' && preg_match('~^([0-9a-f]{40}) ' . preg_quote($ref, '~') . '$~m', (string)@file_get_contents(__DIR__ . '/.git/packed-refs'), $m)) {
+            $head = $m[1];
+        }
+    }
+    return preg_match('/^[0-9a-f]{40}$/', $head) ? $head : '';
+}
+
 /** shows views/$name.php inside the page */
 function page(string $name, string $title, array $data = []): void
 {

@@ -29,6 +29,33 @@ class Diff
         ];
     }
 
+    /**
+     * which words of a changed line changed
+     *
+     * @return array{array[], array[]} pieces of the old and of the new line, as [changed, text]
+     */
+    public static function words(string $old, string $new): array
+    {
+        $split = static fn ($line) => preg_match_all('/\w+|\s+|./us', $line, $m) ? $m[0] : [];
+        $sides = [[], []];
+        $kept = 0;
+        foreach (self::myers($split($old), $split($new)) as [$sign, $word]) {
+            $kept += $sign === ' ' ? strlen($word) : 0;
+            foreach ([['-', 0], ['+', 1]] as [$own, $side]) {
+                if ($sign === ' ' || $sign === $own) {
+                    $last = count($sides[$side]) - 1;
+                    if ($last >= 0 && $sides[$side][$last][0] === ($sign !== ' ')) {
+                        $sides[$side][$last][1] .= $word;
+                    } else {
+                        $sides[$side][] = [$sign !== ' ', $word];
+                    }
+                }
+            }
+        }
+        // marking nearly everything helps nobody
+        return $kept * 3 < max(strlen($old), strlen($new)) ? [[[false, $old]], [[false, $new]]] : $sides;
+    }
+
     private static function myers(array $a, array $b): array
     {
         [$n, $m] = [count($a), count($b)];

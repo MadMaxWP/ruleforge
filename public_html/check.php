@@ -25,6 +25,10 @@ if (strlen($code) > 200_000) {
 }
 
 $do = field('do');
+$old = $code;
+if ($do === 'undo') {
+    $old = $code = field('before');
+}
 if ($code !== '' && $do === 'all') {
     $count = 0;
     $repaired = Repair::all($code);
@@ -44,11 +48,13 @@ if ($code !== '' && $do === 'all') {
 } elseif ($code !== '' && in_array($do, ['tidy', 'light'], true)) {
     try {
         $code = $do === 'tidy' ? Formatter::run($code) : Optimizer::run($code)['code'];
+        $data['message'] = $do === 'tidy' ? ['success', I18n::h($code === $old ? 'tidy-already' : 'tidy-done')] : ['success', I18n::h('light-done')];
     } catch (SyntaxError) {
     }
 }
 
 $data['code'] = $code;
+$data['before'] = $code === $old ? null : $old;
 $data['problems'] = $code === '' ? null : Lint::check($code, (bool)($data['loaded']['enabled'] ?? false));
 $data['light'] = null;
 $data['readable'] = false;

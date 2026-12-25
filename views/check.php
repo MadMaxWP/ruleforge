@@ -43,6 +43,17 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 
 <?php $message && alert(...$message) ?>
 
+<?php if ($before !== null) : ?>
+    <div class="panel panel-default" id="changes">
+        <div class="panel-heading"><h2 class="panel-title"><?= I18n::h('changes') ?></h2></div>
+        <div class="panel-body">
+<?php difference(Diff::lines(rtrim($before), rtrim($code)), true) ?>
+            <input type="hidden" name="before" value="<?= e($before) ?>">
+            <button type="submit" class="btn btn-default" name="do" value="undo"><?= I18n::h('undo') ?></button>
+        </div>
+    </div>
+<?php endif ?>
+
 <?php if ($problems !== null) : ?>
     <div class="panel panel-default" id="problems">
         <div class="panel-heading"><h2 class="panel-title"><?= $problems ? I18n::h('check-count', count($problems)) : I18n::h('check-good') ?></h2></div>
@@ -54,6 +65,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
                     <span class="label label-<?= $levels[$problem['level']] ?>"><?= I18n::h('level-' . $problem['level']) ?></span>
                     <a href="#rules" class="goto" data-line="<?= $problem['line'] ?>"><?= I18n::h('line', $problem['line']) ?></a>
                     <p><?= I18n::html($problem['text']) ?></p>
+<?php if ($problem['fix']) : ?>
+                    <?php edits($code, $problem['fix']['edits']) ?>
+<?php endif ?>
                 </div>
 <?php if ($problem['fix']) : ?>
                 <button type="submit" class="btn btn-default btn-sm" name="do" value="fix-<?= $i ?>"><?= I18n::h($problem['fix']['safe'] ? 'check-fix' : 'check-fix-changes') ?></button>

@@ -58,7 +58,7 @@ $named = static fn ($code) => class_exists('Locale') ? Locale::getDisplayLanguag
         <hr>
         <p><?= str_replace('$1', '<a href="https://meta.wikimedia.org/wiki/User:Max">Max</a>', e(I18n::all()['footer-by'])) ?></p>
         <p>
-            <a href="https://github.com/MadMaxWP/ruleforge"><?= I18n::h('footer-source') ?></a> &middot;
+            <a href="https://github.com/MadMaxWP/ruleforge"><?= I18n::h('footer-source') ?></a><?php if ($commit = commit()) : ?> (<a href="https://github.com/MadMaxWP/ruleforge/commit/<?= $commit ?>"><?= substr($commit, 0, 7) ?></a>)<?php endif ?> &middot;
             <a href="https://github.com/MadMaxWP/ruleforge/issues"><?= I18n::h('footer-issues') ?></a>
         </p>
     </footer>

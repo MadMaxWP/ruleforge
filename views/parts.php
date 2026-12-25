@@ -1,5 +1,6 @@
 <?php
 
+use Ruleforge\Diff;
 use Ruleforge\Explain;
 use Ruleforge\I18n;
 use Ruleforge\Regex;
@@ -42,15 +43,73 @@ function code(string $code, string $id): void
     <?php
 }
 
-/** @param array[] $lines from Diff::lines() */
-function difference(array $lines): void
+/**
+ * @param array[] $lines from Diff::lines()
+ * @param bool $short leaves out the lines that are far from a change
+ */
+function difference(array $lines, bool $short = false): void
 {
+    $near = [];
+    $html = array_map(static fn ($line) => e($line[1]), $lines);
+    $mark = static fn ($pieces) => implode('', array_map(static fn ($piece) => $piece[0] ? '<b>' . e($piece[1]) . '</b>' : e($piece[1]), $pieces));
+    for ($i = 0; $i < count($lines); $i++) {
+        if ($lines[$i][0] === ' ') {
+            continue;
+        }
+        $sides = ['-' => [], '+' => []];
+        for ($start = $i; isset($lines[$i]) && $lines[$i][0] !== ' '; $i++) {
+            $sides[$lines[$i][0]][] = $i;
+        }
+        $near += array_fill_keys(range($start - 2, $i + 1), true);
+        if (count($sides['-']) === count($sides['+'])) {
+            foreach ($sides['-'] as $n => $old) {
+                $new = $sides['+'][$n];
+                [$html[$old], $html[$new]] = array_map($mark, Diff::words($lines[$old][1], $lines[$new][1]));
+            }
+        }
+    }
     echo '<pre class="diff" dir="ltr">';
-    foreach ($lines as [$sign, $line]) {
+    $gap = false;
+    foreach ($lines as $i => [$sign]) {
+        if ($short && !isset($near[$i])) {
+            echo $gap ? '' : "<span class=\"text-muted\">&hellip;</span>\n";
+            $gap = true;
+            continue;
+        }
+        $gap = false;
         $class = ['+' => 'added', '-' => 'removed', ' ' => ''][$sign];
-        echo "<span class=\"$class\">$sign " . e($line) . "</span>\n";
+        echo "<span class=\"$class\">$sign $html[$i]</span>\n";
     }
     echo "</pre>\n";
+}
+
+/** what a fix changes, with a bit of the text around it. @param array[] $edits [start, end, new text] */
+function edits(string $code, array $edits): void
+{
+    usort($edits, static fn ($a, $b) => $a[0] <=> $b[0]);
+    $clean = static fn ($text) => e(preg_replace('/\s+/', ' ', mb_scrub($text)));
+    $length = strlen($code);
+    // the start of a letter, not the middle of one
+    $whole = static function (int $at) use ($code): int {
+        while ($at > 0 && isset($code[$at]) && (ord($code[$at]) & 0xC0) === 0x80) {
+            $at--;
+        }
+        return $at;
+    };
+    $at = $whole(max(0, $edits[0][0] - 25));
+    echo '<code class="edits" dir="ltr">' . ($at > 0 ? '&hellip;' : '');
+    foreach ($edits as [$start, $end, $text]) {
+        if ($start - $at > 60) {
+            echo $clean(mb_strcut($code, $at, 25)) . ' &hellip; ';
+            $at = $whole($start - 25);
+        }
+        echo $clean(substr($code, $at, $start - $at));
+        echo $end > $start ? '<del>' . $clean(substr($code, $start, $end - $start)) . '</del>' : '';
+        echo $end > $start && $text !== '' ? ' ' : '';
+        echo $text !== '' ? '<ins>' . $clean($text) . '</ins>' : '';
+        $at = $end;
+    }
+    echo $clean(mb_strcut($code, $at, 25)) . ($at + 25 < $length ? '&hellip;' : '') . "</code>\n";
 }
 
 /** @param array[] $lines from Explain or Regex */

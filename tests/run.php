@@ -170,6 +170,7 @@ same(['hint-unknown-variable'], array_column(Lint::check('brand_new_thing == 1',
 
 // diff and variables
 same([[' ', 'a'], ['-', 'b'], ['+', 'c'], [' ', 'd']], Diff::lines("a\nb\nd", "a\nc\nd"), 'diff');
+same([[[true, 'old'], [false, ' == 1 & x']], [[true, 'new'], [false, ' == 1 & x']]], Diff::words('old == 1 & x', 'new == 1 & x'), 'words of a diff');
 $vars = Tester::text("one\ntwo", "one\ntwo\nsee https://example.org.");
 same(['see https://example.org.'], $vars['added_lines'], 'added lines');
 same(['https://example.org'], $vars['added_links'], 'added links');
