@@ -1,4 +1,4 @@
-// shows the tips of https://ruleforge.toolforge.org/ under the rules of a public abuse filter
+// a button on Special:AbuseFilter with the tips of https://ruleforge.toolforge.org/
 // source: https://github.com/MadMaxWP/ruleforge
 ( function () {
 	const page = mw.config.get( 'wgTitle' ).split( '/' );
@@ -16,8 +16,7 @@
 	const language = mw.config.get( 'wgUserLanguage' );
 	const texts = {
 		en: {
-			check: 'Check the rules in the box',
-			sends: 'This sends the rules to ruleforge.toolforge.org.',
+			check: 'Check with ruleforge',
 			good: 'No problems found.',
 			private: 'Private filters are not sent to ruleforge.',
 			failed: 'ruleforge could not check this filter.',
@@ -25,8 +24,7 @@
 			open: 'Open in ruleforge'
 		},
 		hi: {
-			check: 'बॉक्स में लिखे नियम जाँचें',
-			sends: 'इससे नियम ruleforge.toolforge.org को भेजे जाते हैं।',
+			check: 'ruleforge से जाँचें',
 			good: 'कोई समस्या नहीं मिली।',
 			private: 'निजी फ़िल्टर ruleforge को नहीं भेजे जाते।',
 			failed: 'ruleforge यह फ़िल्टर नहीं जाँच सका।',
@@ -50,6 +48,10 @@
 		);
 	}
 
+	if ( isPrivate() ) {
+		return;
+	}
+
 	let codeMirror = null;
 	mw.hook( 'ext.CodeMirror.ready' ).add( ( editor ) => {
 		codeMirror = editor;
@@ -70,19 +72,20 @@
 		}
 	}
 
-	const results = make( 'div' );
+	// a form without extra headers, so the browser doesn't ask first
+	function ask( data ) {
+		const body = new URLSearchParams( Object.assign( { action: 'check' }, data ) );
+		return fetch( tool + 'api.php?uselang=' + encodeURIComponent( language ), { method: 'POST', body, credentials: 'omit' } )
+			.then( ( response ) => response.json() )
+			.then( ( answer ) => answer.problems || null, () => null );
+	}
 
-	function show( problems ) {
-		results.textContent = '';
-		if ( !problems.length ) {
-			results.append( make( 'p', text.good ) );
-			return;
-		}
-		const list = make( 'ul' );
+	function list( problems ) {
+		const items = make( 'ul' );
 		problems.forEach( ( problem ) => {
 			const item = make( 'li' );
 			const line = make( 'a', text.line.replace( '$1', problem.line ) );
-			line.href = '#wpFilterRules';
+			line.href = '#';
 			line.addEventListener( 'click', ( event ) => {
 				event.preventDefault();
 				goTo( problem.line, problem.column );
@@ -90,70 +93,99 @@
 			item.append( line, ': ' );
 			// `code` in the texts
 			problem.text.split( '`' ).forEach( ( part, i ) => item.append( i % 2 ? make( 'code', part ) : part ) );
-			list.append( item );
+			items.append( item );
 		} );
-		results.append( list );
+		return items;
 	}
 
-	// a form without extra headers, so the browser doesn't ask first
-	function ask( data ) {
-		const body = new URLSearchParams( Object.assign( { action: 'check' }, data ) );
-		return fetch( tool + 'api.php?uselang=' + encodeURIComponent( language ), { method: 'POST', body, credentials: 'omit' } )
-			.then( ( response ) => response.json() )
-			.then( ( answer ) => {
-				if ( answer.problems ) {
-					show( answer.problems );
-					return true;
-				}
-				results.replaceChildren( make( 'p', text.failed ) );
-				return false;
-			} )
-			.catch( () => {
-				results.replaceChildren( make( 'p', text.failed ) );
-				return false;
-			} );
-	}
+	function start( saved ) {
+		mw.loader.addStyleTag( `
+			#ruleforge { margin-top: 8px; width: 90%; overflow-wrap: anywhere; }
+			#ruleforge .oo-ui-messageWidget { max-width: none; padding: 8px 12px; }
+			#ruleforge .oo-ui-messageWidget > .oo-ui-iconElement-icon { background-position: 0 9px; }
+			#ruleforge ul { list-style: none; margin: 0; padding: 0; }
+			#ruleforge li { margin: 0 0 4px; line-height: 1.5; }
+			#ruleforge code { background: none; border: 0; padding: 0; color: inherit; }
+		` );
+		const button = new OO.ui.ButtonWidget( { label: text.check } );
+		const results = make( 'div' );
+		results.id = 'ruleforge';
+		results.hidden = true;
+		// after a failed save the box doesn't have the saved rules
+		const before = saved && !document.querySelector( '#mw-content-text .cdx-message--error, #mw-content-text .errorbox' ) ? box.value.trim() : null;
+		let shown = null;
 
-	const panel = make( 'div' );
-	panel.id = 'ruleforge';
-	panel.append( make( 'h3', 'ruleforge' ), results );
-	( box.closest( '.oo-ui-fieldLayout' ) || box ).after( panel );
+		const count = ( problems ) => button.setLabel( text.check + ( problems ? ' (' + mw.language.convertNumber( problems.length ) + ')' : '' ) );
 
-	if ( isPrivate() ) {
-		results.append( make( 'p', text.private ) );
-		return;
-	}
-
-	function addButton() {
-		if ( box.readOnly ) {
-			return;
+		function show( type, content ) {
+			const inside = make( 'div' );
+			inside.append( content );
+			if ( id && type !== 'error' ) {
+				const link = make( 'a', text.open );
+				link.href = tool + 'check.php?' + new URLSearchParams( { wiki, id } );
+				const more = make( 'div' );
+				more.append( link );
+				inside.append( more );
+			}
+			results.replaceChildren( new OO.ui.MessageWidget( { type, label: $( inside ) } ).$element[ 0 ] );
+			results.hidden = false;
 		}
-		const button = make( 'button', text.check );
-		button.type = 'button';
-		button.title = text.sends;
-		button.addEventListener( 'click', () => {
+
+		function showProblems( problems ) {
+			count( problems );
+			if ( !problems ) {
+				show( 'error', text.failed );
+			} else if ( !problems.length ) {
+				show( 'success', text.good );
+			} else {
+				show( problems.some( ( problem ) => problem.level !== 'hint' ) ? 'warning' : 'notice', list( problems ) );
+			}
+		}
+
+		button.on( 'click', () => {
+			const rules = box.value.trim();
+			if ( !results.hidden && shown === rules ) {
+				results.hidden = true;
+				return;
+			}
+			shown = rules;
 			if ( isPrivate() ) {
-				results.replaceChildren( make( 'p', text.private ) );
-			} else if ( box.value.trim() ) {
-				button.disabled = true;
-				ask( { rules: box.value } ).then( () => {
-					button.disabled = false;
+				show( 'error', text.private );
+			} else if ( rules === before ) {
+				showProblems( saved );
+			} else if ( rules ) {
+				button.setDisabled( true );
+				ask( { rules: box.value } ).then( ( problems ) => {
+					button.setDisabled( false );
+					showProblems( problems );
 				} );
 			}
 		} );
-		panel.append( button );
+
+		// the number is for the rules that were checked
+		const changed = () => count( null );
+		box.addEventListener( 'input', changed );
+		mw.hook( 'ext.CodeMirror.input' ).add( changed );
+
+		// next to the syntax check, or under the box where that isn't there
+		const syntax = document.getElementById( 'mw-abusefilter-syntaxcheck' );
+		if ( syntax ) {
+			syntax.after( button.$element[ 0 ] );
+			( document.getElementById( 'mw-abusefilter-syntaxresult' ) || syntax.parentNode ).after( results );
+		} else {
+			box.after( button.$element[ 0 ], results );
+		}
+		if ( saved ) {
+			count( saved );
+		}
 	}
 
-	if ( !id ) {
-		addButton();
-		return;
-	}
-	const link = make( 'a', text.open );
-	link.href = tool + 'check.php?' + new URLSearchParams( { wiki, id } );
-	const more = make( 'p' );
-	more.append( link );
-	panel.append( more );
 	// only the number goes out by itself, and the tool can't load a private filter.
 	// the button comes when that worked, so the saved filter is surely public
-	ask( { wiki, id } ).then( ( loaded ) => loaded && addButton() );
+	const ready = mw.loader.using( [ 'oojs-ui-core', 'mediawiki.language' ] );
+	if ( !id ) {
+		ready.then( () => start( null ) );
+		return;
+	}
+	ask( { wiki, id } ).then( ( problems ) => problems && ready.then( () => start( problems ) ) );
 }() );
