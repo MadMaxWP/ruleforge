@@ -348,17 +348,25 @@ class Wiki
     public function version(int $filter, int $item): ?string
     {
         $html = $this->page("Special:AbuseFilter/history/$filter/item/$item");
-        return preg_match('~<textarea[^>]*\bname="wpFilterRules"[^>]*>(.*?)</textarea>~s', $html, $m) ? html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8') : null;
+        if (preg_match('~<textarea[^>]*\bname="wpFilterRules"[^>]*>(.*?)</textarea>~s', $html, $m)) {
+            return html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        }
+        // it can be private in the past and public now
+        if (preg_match('/do not have permission|because it is suppressed/', $html)) {
+            throw new WikiError(I18n::t('wiki-private-version', (string)$item, (string)$filter));
+        }
+        return null;
     }
 
-    /** the saved versions of a filter, newest first. @return array{id: int, time: string, user: string}[] */
+    /** the saved versions of a filter, newest first. @return array{id: int, time: string, user: string, private: bool}[] */
     public function versions(int $filter): array
     {
-        preg_match_all('~<tr[^>]*mw-abusefilter-history-id-(\d+).*?_afh_timestamp">\s*(?:<a[^>]*>)?([^<]*)<.*?_afh_user_text">(.*?)</td>~s', $this->page("Special:AbuseFilter/history/$filter"), $m, PREG_SET_ORDER);
+        preg_match_all('~<tr[^>]*mw-abusefilter-history-id-(\d+).*?_afh_timestamp">\s*(?:<a[^>]*>)?([^<]*)<.*?_afh_user_text">(.*?)</td>(.*?)</tr>~s', $this->page("Special:AbuseFilter/history/$filter"), $m, PREG_SET_ORDER);
         return array_map(static fn ($row) => [
             'id' => (int)$row[1],
             'time' => html_entity_decode($row[2], ENT_QUOTES | ENT_HTML5, 'UTF-8'),
             'user' => preg_match('~<bdi>(.*?)</bdi>~s', $row[3], $user) ? html_entity_decode(strip_tags($user[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8') : '',
+            'private' => (bool)preg_match('~_afh_flags[^>]*>[^<]*(?:Hidden|Protected|Suppressed)~', $row[4]),
         ], $m);
     }
 

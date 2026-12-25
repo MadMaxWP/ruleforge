@@ -265,6 +265,23 @@ foreach (['example.com', 'https://en.wikipedia.org.example.com/', '127.0.0.1', '
     }
 }
 same(79, Wiki::filterId('https://en.wikipedia.org/wiki/Special:AbuseFilter/history/79/item/13354'), 'filter number');
+
+$old = Wiki::$fake;
+Wiki::$fake = static fn ($host, $params) => ['html' => match ($params['page'] ?? '') {
+    'Special:AbuseFilter/history/2' => implode('', array_map(static fn ($id, $flags) => "<tr class=\"mw-abusefilter-history-id-$id\"><td class=\"TablePager_col_afh_timestamp\"><a href=\"/x\">17:0$id, 1 May 2026</a></td><td class=\"TablePager_col_afh_user_text\"><bdi>A</bdi></td><td class=\"TablePager_col_afh_public_comments\">Hidden</td><td class=\"TablePager_col_afh_flags mw-abusefilter-history-changed\">$flags</td></tr>", [5, 4, 3], ['Enabled', 'Hidden, Enabled', 'Enabled'])),
+    'Special:AbuseFilter/history/2/item/4' => 'You do not have permission to view abuse filters marked as private.',
+    default => '<textarea name="wpFilterRules">a &amp; b</textarea>',
+}];
+$wiki = Wiki::find('en.wikipedia.org');
+same([false, true, false], array_column($wiki->versions(2), 'private'), 'private versions');
+same('a & b', $wiki->version(2, 5), 'rules of a version');
+try {
+    $wiki->version(2, 4);
+    same(true, false, 'private version');
+} catch (WikiError $error) {
+    same(I18n::t('wiki-private-version', '4', '2'), $error->getMessage(), 'private version');
+}
+Wiki::$fake = $old;
 same('meta.wikimedia.org', Wiki::find('global')->host, 'global is meta');
 same([false, true], [Wiki::find('enwiki')->runsGlobals(), Wiki::find('hiwiki')->runsGlobals()], 'where global filters run');
 same(2, count(Ruleforge\Move::everywhere('"extendedconfirmed" in user_groups & page_namespace == 118 & "sysop" in user_groups & page_namespace == 0')), 'global filter notes');

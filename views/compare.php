@@ -15,12 +15,18 @@ require_once __DIR__ . '/parts.php';
     <ul class="list-group versions">
 <?php foreach ($history['rows'] as $i => $row) : ?>
         <li class="list-group-item">
+<?php if ($row['private']) : ?>
+            <?= e($row['time']) ?> &middot; <bdi><?= e($row['user']) ?></bdi> &middot; <span class="text-muted"><?= I18n::h('compare-private') ?></span>
+<?php else : ?>
             <a href="check.php?id=<?= e(rawurlencode("$url/item/$row[id]")) ?>"><?= e($row['time']) ?></a> &middot; <bdi><?= e($row['user']) ?></bdi>
-<?php if ($before = $history['rows'][$i + 1] ?? null) : ?>
-            &middot; <a href="<?= e($link("$url/item/$before[id]", "$url/item/$row[id]")) ?>"><?= I18n::h('compare-change') ?></a>
+<?php // the one before it that can be read
+$before = array_values(array_filter(array_slice($history['rows'], $i + 1), static fn ($old) => !$old['private']))[0] ?? null ?>
+<?php if ($before) : ?>
+            &middot; <a href="<?= e($link("$url/item/$before[id]", "$url/item/$row[id]")) ?>"><?= $history['rows'][$i + 1]['private'] ? I18n::h('compare-since', $before['time']) : I18n::h('compare-change') ?></a>
 <?php endif ?>
 <?php if ($i > 0) : ?>
             &middot; <a href="<?= e($link("$url/item/$row[id]", $history['id'])) ?>"><?= I18n::h('compare-now') ?></a>
+<?php endif ?>
 <?php endif ?>
         </li>
 <?php endforeach ?>
