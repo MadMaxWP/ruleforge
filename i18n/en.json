@@ -167,6 +167,7 @@
 	"warning-number-in-list": "`in` compares text, so 1 is also found in `[10, 11]`. Use `equals_to_any` for `$1`.",
 	"warning-text-in-list": "`in` also finds parts of words, so \"an\" is found in `[\"banana\"]`. Use `equals_to_any` for `$1`.",
 	"warning-list-equals": "`$1` is a list and is never equal to a text. Use `in`.",
+	"warning-matches-list": "`$1` is the list from `get_matches`, never equal to a text. `$1[0]` is what was found.",
 	"warning-other-type": "`$1` is $2 and `$3` is $4, so they are never equal here.",
 	"warning-never-same": "$1 can never be found, because `$2` turns it into \"$3\".",
 	"warning-regex-small": "`$1` changes letters to capitals, so small letters in the pattern never match.",

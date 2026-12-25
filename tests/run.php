@@ -204,6 +204,9 @@ same(Formatter::run($long), Formatter::run(Formatter::run($long)), 'tidy twice')
 $both = Formatter::run("action == \"edit\" & (page_id == 1 & page_namespace == 0 /* a */)");
 same($both, Formatter::run($both), 'tidy twice with a comment');
 same(false, str_contains(json_encode(Explain::run('count(removed_lines) == 0')), '$2'), 'count of a list');
+$list = static fn ($code) => in_array('warning-matches-list', array_column(Lint::check($code), 'key'), true);
+same(true, $list('m := get_matches("^[^/]+", page_title); user_name != m'), 'list from get_matches');
+same(false, $list('m := get_matches("^[^/]+", page_title); user_name != m[0]'), 'item from get_matches');
 same(true, Opener::form('/* nothing */')['notes'], 'only a comment');
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
 same('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"', Optimizer::run('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"')['code'], 'guards stay in front');

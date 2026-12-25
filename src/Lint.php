@@ -439,6 +439,13 @@ class Lint
         if ($node->type === 'compare' && in_array($node->op, ['=', '==', '!=', '===', '!=='], true)) {
             foreach ([[0, 1], [1, 0]] as [$a, $b]) {
                 [$list, $value] = [$node->children[$a], $node->children[$b]];
+                // m := get_matches(...) and then m == "x" without the [0]
+                $from = $list->isVar() ? $this->filter->assigned[$list->name()] ?? [] : [];
+                $matches = $from && array_filter($from, static fn ($set) => $set->type !== 'assign' || $set->children[0]->type !== 'call' || $set->children[0]->op !== 'get_matches') === [];
+                if ($matches && $this->filter->type($value) === 'string') {
+                    $this->add('warning', 'warning-matches-list', [$list->name()], $list->start, $list->end, [[$list->innerStart, $list->innerEnd, $list->source($this->code) . '[0]']], false);
+                    return;
+                }
                 if ($this->filter->type($list) === 'array' && $list->isVar() && $value->isString()) {
                     $not = in_array($node->op, ['!=', '!=='], true) ? '!' : '';
                     if ($value->value() === '') {
