@@ -5,7 +5,10 @@ namespace Ruleforge;
 /** Rules that are fine to save but don't do what they look like. */
 class Traps
 {
-    private const NAMESPACES = 'Talk|User|User talk|Wikipedia|Wikipedia talk|Project|Project talk|File|File talk|MediaWiki|Template|Template talk|Help|Category|Draft|Module|Portal';
+    private const NAMESPACES = [
+        'Talk' => 1, 'User' => 2, 'User talk' => 3, 'Wikipedia' => 4, 'Wikipedia talk' => 5, 'Project' => 4, 'Project talk' => 5, 'File' => 6, 'File talk' => 7,
+        'MediaWiki' => 8, 'Template' => 10, 'Template talk' => 11, 'Help' => 12, 'Category' => 14, 'Draft' => 118, 'Module' => 828, 'Portal' => 100,
+    ];
 
     /** @var array[] [level, key, params, node, edits, safe] */
     private array $found = [];
@@ -189,6 +192,22 @@ class Traps
         }
     }
 
+    /** the filter is only about other namespaces, there Template:User:A/b has the title User:A/b */
+    private function elsewhere(int $namespace): bool
+    {
+        $numbers = [];
+        foreach ($this->filter->nodes() as $node) {
+            $first = $node->children[0] ?? null;
+            $is = $node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true) || $node->type === 'call' && $node->op === 'equals_to_any';
+            if ($is && $first?->isVar() && (Catalog::deprecated()[$first->name()] ?? $first->name()) === 'page_namespace') {
+                foreach (array_slice($node->children, 1) as $number) {
+                    $numbers[] = $number->isLiteral() ? (int)$number->value() : $namespace;
+                }
+            }
+        }
+        return $numbers && !in_array($namespace, $numbers, true);
+    }
+
     private function title(Node $node): void
     {
         $find = $node->type === 'keyword' || $node->type === 'compare' || $node->type === 'call' && in_array($node->op, ['contains_any', 'equals_to_any'], true);
@@ -203,7 +222,7 @@ class Traps
                 continue;
             }
             $value = $word->value();
-            if (str_ends_with($name, '_title') && preg_match('/^' . ($regex ? '\^' : '') . '(?:' . self::NAMESPACES . '):/', $value)) {
+            if (str_ends_with($name, '_title') && preg_match('/^' . ($regex ? '\^' : '') . '(' . implode('|', array_keys(self::NAMESPACES)) . '):/', $value, $m) && !$this->elsewhere(self::NAMESPACES[$m[1]])) {
                 $full = str_replace('_title', '_prefixedtitle', $name);
                 $this->add('warning', 'warning-title-namespace', [$name, $full], $text, [[$text->start, $text->end, $full]]);
             }
@@ -213,7 +232,6 @@ class Traps
         }
     }
 
-    /** user_age < 7 is seven seconds */
     /** lines and checks that change nothing */
     private function useless(Node $node): void
     {
@@ -305,6 +323,7 @@ class Traps
         return $node->isVar() && (bool)preg_match('/_lines(?:_pst)?$/', Catalog::deprecated()[$node->name()] ?? $node->name()) && $this->filter->type($node) === 'array';
     }
 
+    /** user_age < 7 is seven seconds */
     private function time(Node $node): void
     {
         if ($node->type !== 'compare' || !in_array($node->op, ['<', '>', '<=', '>='], true)) {

@@ -228,6 +228,8 @@ foreach ([
 ] as $key => [$wrong, $fine]) {
     same([true, false], [in_array($key, array_column(Lint::check($wrong), 'key'), true), in_array($key, array_column(Lint::check($fine), 'key'), true)], $key);
 }
+$title = static fn ($code) => in_array('warning-title-namespace', array_column(Lint::check($code), 'key'), true);
+same([true, true, false], array_map($title, ['page_title rlike "^User:."', 'page_namespace == 2 & page_title rlike "^User:."', 'page_namespace == 14 & !(page_title rlike "^User:.")']), 'a namespace in a title');
 same('equals_to_any(page_id, 12, 34)', Lint::apply('contains_any(page_id, "12", "34")', Lint::check('contains_any(page_id, "12", "34")')[0]['fix']['edits']), 'fix for a part of a number');
 same(true, Opener::form('/* nothing */')['notes'], 'only a comment');
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
