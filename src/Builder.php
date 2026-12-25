@@ -139,9 +139,9 @@ class Builder
 
     public static function check(array $item): string
     {
-        $name = (string)($item['subject'] ?? '');
+        $name = self::word($item['subject'] ?? '');
         $subject = self::subject($name);
-        $op = (string)($item['op'] ?? '');
+        $op = self::word($item['op'] ?? '');
         $value = $item['value'] ?? '';
         if (!$subject) {
             return '';
@@ -208,7 +208,7 @@ class Builder
 
     private static function text(string $name, string $op, mixed $value, array $item): string
     {
-        $loose = (string)($item['loose'] ?? 'case');
+        $loose = self::word($item['loose'] ?? 'case');
         $text = match ($loose) {
             'case' => "lcase($name)",
             'lookalike' => "ccnorm($name)",
@@ -250,6 +250,14 @@ class Builder
         if (!$words) {
             return '';
         }
+        // added lines are a list, so this is about every line. norm() puts them all in one
+        $lines = Catalog::variable($name)['type'] === 'array' && $loose !== 'spaced';
+        if ($lines && in_array($op, ['is', 'isnot', 'starts', 'ends'], true)) {
+            $any = implode('|', array_map(static fn ($word) => preg_quote($word), $words));
+            $any = count($words) > 1 ? "(?:$any)" : $any;
+            $regex = Tokenizer::quoteRegex('(?m)' . ($op === 'ends' ? '' : '^') . $any . ($op === 'starts' ? '' : '$'));
+            return $op === 'isnot' ? "!($text rlike $regex)" : "$text rlike $regex";
+        }
         if ($op === 'is' || $op === 'isnot') {
             $list = implode(', ', array_map(Tokenizer::quote(...), $words));
             $check = count($words) === 1 ? "$text == $list" : "equals_to_any($text, $list)";
@@ -276,6 +284,11 @@ class Builder
         return $root && ($root->brackets > 0 || $root->type === 'atom');
     }
 
+    private static function word(mixed $value): string
+    {
+        return is_scalar($value) ? (string)$value : '';
+    }
+
     /** one per line. @return string[] */
     private static function words(mixed $value): array
     {
@@ -288,12 +301,12 @@ class Builder
     public static function import(string $rules, string $name, string $notes, array $then): string
     {
         $actions = [];
-        $list = static fn (string $key) => self::words(str_replace(',', "\n", (string)($then[$key] ?? '')));
+        $list = static fn (string $key) => self::words(str_replace(',', "\n", self::word($then[$key] ?? '')));
         if (!empty($then['tag']) && $list('tags')) {
             $actions['tag'] = $list('tags');
         }
         if (!empty($then['throttle'])) {
-            $by = array_values(array_intersect(['user', 'ip', 'page', 'range', 'creationdate', 'editcount', 'site'], (array)($then['by'] ?? [])));
+            $by = array_values(array_intersect(['user', 'ip', 'page', 'range', 'creationdate', 'editcount', 'site'], array_filter((array)($then['by'] ?? []), is_string(...))));
             $times = max(1, (int)($then['times'] ?? 3));
             $seconds = max(1, (int)($then['seconds'] ?? 60));
             $actions['throttle'] = ['0', "$times,$seconds", $by ? implode(',', $by) : 'user,ip'];

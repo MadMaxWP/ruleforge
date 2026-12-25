@@ -124,6 +124,8 @@
     var FIXED = ['same', 'link'];
     var WITH_VALUE = ['text', 'oneof', 'stretched', 'spaced', 'chars', 'notchars', 'script', 'own'];
 
+    var LETTER = '[\\p{L}\\p{M}\\p{N}_]';
+
     function escape(text) {
         return text.replace(/[\\^$.*+?()[\]{}|#]/g, '\\$&');
     }
@@ -161,7 +163,10 @@
                 groups.count++;
                 return '(\\S)\\' + groups.count + '{' + Math.max(1, (Number(part.min) || 5) - 1) + ',}';
             case 'own':
-                out = value;
+                // \1 means the first group of this block, not of the whole pattern
+                out = value.replace(/\\(\\|[1-9]\d?)/g, function (all, number) {
+                    return number === '\\' ? all : '\\' + (Number(number) + groups.count);
+                });
                 break;
             case 'link':
                 return READY.link;
@@ -195,7 +200,8 @@
             out = '(?:' + out + ')';
         }
         if (state.word) {
-            out = '\\b' + out + '\\b';
+            // \b stops working next to signs like ी, so other scripts need the long way
+            out = /[^\x00-\x7f]/.test(out) ? '(?<!' + LETTER + ')' + out + '(?!' + LETTER + ')' : '\\b' + out + '\\b';
         }
         return (state.start ? '^' : '') + out + (state.end ? '$' : '');
     }

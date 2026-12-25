@@ -96,7 +96,16 @@ class Opener
             return $this->compare($node, $not, $left, $right);
         }
         if ($node->type === 'keyword' && in_array($node->op, ['rlike', 'regex', 'irlike'], true) && $right->isString()) {
-            return [['op' => $not ? 'not_regex' : 'regex', 'value' => $right->value(), 'loose' => $node->op === 'irlike' ? 'case' : 'exact'] + self::text($left)];
+            $guesses = [['op' => $not ? 'not_regex' : 'regex', 'value' => $right->value(), 'loose' => $node->op === 'irlike' ? 'case' : 'exact'] + self::text($left)];
+            // ^word and word$ have a choice of their own
+            if (preg_match('/^(?:\(\?m\))?(\^?)(?:\(\?:(.+)\)|(.+?))(\$?)$/s', $right->value(), $m) && ($m[1] !== '' || $m[4] !== '')) {
+                $words = stripslashes(implode("\n", preg_split('/(?<!\\\\)\|/', $m[2] !== '' ? $m[2] : $m[3])));
+                $op = $m[1] === '' ? 'ends' : ($m[4] === '' ? 'starts' : ($not ? 'isnot' : 'is'));
+                if (!$not || $op === 'isnot') {
+                    array_unshift($guesses, ['op' => $op, 'value' => $words] + self::text($left));
+                }
+            }
+            return $guesses;
         }
         if ($node->type === 'keyword' && in_array($node->op, ['in', 'contains'], true)) {
             [$needle, $text] = $node->op === 'in' ? [$left, $right] : [$right, $left];
