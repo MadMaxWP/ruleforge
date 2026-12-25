@@ -117,7 +117,10 @@
 		{"name": "checkuser_client_hints_full_version_list", "type": "array", "cost": 1, "actions": [], "group": "user", "extension": "CheckUser", "protected": true},
 		{"name": "checkuser_client_hints_mobile", "type": "bool", "cost": 1, "actions": [], "group": "user", "extension": "CheckUser", "protected": true},
 		{"name": "checkuser_client_hints_wow64", "type": "bool", "cost": 1, "actions": [], "group": "user", "extension": "CheckUser", "protected": true},
-		{"name": "checkuser_is_browser", "type": "int", "cost": 1, "actions": [], "group": "user", "extension": "CheckUser", "protected": true}
+		{"name": "checkuser_is_browser", "type": "int", "cost": 1, "actions": [], "group": "user", "extension": "CheckUser", "protected": true},
+		{"name": "global_user_age", "type": "int", "cost": 2, "actions": [], "group": "user", "extension": "CentralAuth"},
+		{"name": "global_account_age", "type": "int", "cost": 2, "actions": ["createaccount", "autocreateaccount"], "group": "account", "extension": "CentralAuth"},
+		{"name": "checkuser_api_user_agent", "type": "string", "cost": 1, "actions": [], "group": "user", "extension": "CheckUser", "protected": true}
 	],
 	"deprecated": {
 		"article_text": "page_title",

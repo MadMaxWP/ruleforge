@@ -40,7 +40,7 @@ class Evaluator
     public function __construct(array $vars, float $seconds = 2.0)
     {
         foreach ($vars as $name => $value) {
-            $this->vars[$name] = Value::from($value);
+            $this->vars[Catalog::deprecated()[$name] ?? $name] = Value::from($value);
         }
         $this->deadline = microtime(true) + $seconds;
         // anybody can type a regex here, so keep a bad one from hogging the server

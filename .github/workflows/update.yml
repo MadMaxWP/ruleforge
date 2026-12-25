@@ -1,0 +1,35 @@
+name: Update variables
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: composer install --ignore-platform-reqs --no-interaction
+      - name: Look for changes
+        run: php bin/update.php || echo "LOOK=1" >> "$GITHUB_ENV"
+      - run: php tests/run.php
+      - name: Commit and deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "update the variables"
+          git push
+          # a push from here doesn't start the deploy by itself
+          gh workflow run deploy.yml
+      - name: Something needs a change by hand
+        if: env.LOOK
+        run: exit 1
