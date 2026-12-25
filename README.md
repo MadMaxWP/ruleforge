@@ -1,55 +1,38 @@
 # ruleforge
 
-Make, check and test MediaWiki abuse filters: https://ruleforge.toolforge.org/
+Make, check and test MediaWiki abuse filters.
 
-* **Make**: fill in a form and get the rules, with the text for `Special:AbuseFilter/import`. Existing filters can be opened in it.
-* **Check**: find mistakes and old variables, fix them, make a filter lighter, read it in plain words.
-* **Test**: run a filter on your own text, on one edit or on the latest edits of a wiki.
-* **Scan**: check every public filter of up to five wikis, with CSV and wikitext export.
-* **Patterns**: build a regex from blocks and try it.
-* **Compare**: see what changed between two filters, or what to look at before copying one to another wiki.
+https://ruleforge.toolforge.org/
 
-Only public filters are loaded. Rules that are pasted are not stored.
+It can also scan the public filters of a wiki, compare two filters and build regex patterns. Private filters can't be loaded, and pasted rules are not stored.
 
-## Layout
+## Development
 
-```
-public_html/   pages, scripts and styles
-src/           parser, checks, optimizer, explanations, form, tests on edits, wiki api
-views/         templates
-data/          variables, form templates, look-alike letters
-bin/           weekly update
-i18n/          texts
-tests/         run with php tests/run.php
-```
-
-## New variables
-
-GitHub runs `bin/update.php` every Monday. It reads the code of AbuseFilter and the extensions that add variables to it, updates `data/` and deploys when something changed. Nothing to do by hand.
-
-For a new variable it guesses the type and how heavy it is from the name, so have a look at that commit. When a function was added, changed or removed, the run fails and GitHub sends a mail, because that needs a change in `src/Evaluator.php`.
-
-## Setup
-
-Runs on the Toolforge build service. Pushing to `main` deploys it. Needs PHP 8.4 and no settings.
-
-To run it locally:
+Needs PHP 8.4.
 
     composer install
     php -S localhost:8000 -t public_html
+    php tests/run.php
+
+Pushing to `main` deploys to Toolforge. The repo needs the secret `TOOLS_DEPLOY_TOKEN`, from `toolforge components deploy-token create`.
+
+## Variables
+
+`bin/update.php` runs every Monday on GitHub and updates `data/` from the AbuseFilter code. The type and cost of a new variable are guessed, so check that commit. The run fails if a function changed, fix that in `src/Evaluator.php`.
 
 ## API
 
-Send JSON or form fields to `/api.php`. Rules come from `rules`, or from `wiki` and `id`.
+Send `action` to `/api.php` with `rules`, or with `wiki` and `id`.
 
-| `action` | Gives |
+| Action | Returns |
 | --- | --- |
 | `check` | `problems` |
 | `fix`, `format` | `rules` |
 | `optimize` | `rules`, `notes`, `before`, `after` |
 | `explain` | `head`, `setup`, `lines` |
-| `regex` | explanation, example and matches for `pattern` and `text` |
+
+`regex` takes `pattern` and `text`, and returns what the pattern means and what it matches.
 
 ## License
 
-GPL-2.0-or-later. The rules are read the way the [AbuseFilter](https://www.mediawiki.org/wiki/Extension:AbuseFilter) extension does it, `tests/parser` has its test cases. `data/equivset.json` is from [Equivset](https://github.com/wikimedia/Equivset).
+GPL-2.0-or-later. The tests in `tests/parser` are from [AbuseFilter](https://www.mediawiki.org/wiki/Extension:AbuseFilter), `data/equivset.json` is from [Equivset](https://github.com/wikimedia/Equivset).
