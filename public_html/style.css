@@ -20,7 +20,9 @@ footer { padding-bottom: 15px; }
 .navbar > .container { position: relative; }
 .navbar-brand svg { display: inline-block; vertical-align: -4px; }
 .theme-button { position: absolute; top: 0; inset-inline-end: 15px; }
-.theme-button svg { vertical-align: -2px; }
+.theme-button svg { display: block; }
+.navbar .theme-button, .navbar .theme-button:hover, .navbar .theme-button:focus { padding: 6px; color: inherit; }
+[data-theme="dark"] .moon, [data-theme="light"] .sun { display: none; }
 
 @media (max-width: 767px) {
     .navbar-toggle { float: left; margin-left: 15px; margin-right: 0; }
