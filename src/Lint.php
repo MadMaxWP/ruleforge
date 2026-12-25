@@ -1,0 +1,563 @@
+<?php
+
+namespace Ruleforge;
+
+/**
+ * Looks for mistakes. Levels: error (won't save), warning (does something else
+ * than it looks like, or stopped working), hint (can be better).
+ */
+class Lint
+{
+    private const LEVELS = ['error' => 0, 'warning' => 1, 'hint' => 2];
+    private const NORMALIZED = ['ccnorm', 'norm', 'lcase', 'ucase'];
+
+    private Filter $filter;
+    private string $code;
+    /** @var array[] */
+    private array $problems = [];
+
+    /** @return array[] every problem has level, text, line, column, start, end and maybe a fix */
+    public static function check(string $code): array
+    {
+        $lint = new self();
+        $lint->code = $code;
+        try {
+            $lint->filter = new Filter($code);
+        } catch (SyntaxError $error) {
+            $edit = Repair::edit($code, $error);
+            $end = $error->token ? $error->token->end : $error->pos + 1;
+            $lint->add('error', $lint->syntaxKey($error), $error->params, $error->pos, $end, $edit ? [$edit] : null);
+            return $lint->sorted();
+        }
+        if (!$lint->filter->root) {
+            $lint->add('error', 'error-empty', [], 0, 0);
+            return $lint->sorted();
+        }
+        $lint->names($lint->filter->root, []);
+        $lint->unused();
+        $lint->actions();
+        foreach ($lint->filter->nodes() as $node) {
+            $lint->variable($node);
+            $lint->mixedLogic($node);
+            $lint->order($node);
+            $lint->listSearch($node);
+            $lint->listCompare($node);
+            $lint->neverSame($node);
+            $lint->accounts($node);
+            $lint->calls($node);
+            $lint->regex($node);
+        }
+        $lint->repeated();
+        $lint->heavyFirst();
+        return $lint->sorted();
+    }
+
+    /** applies every safe fix. @return array{code: string, count: int} */
+    public static function fix(string $code): array
+    {
+        $count = 0;
+        for ($round = 0; $round < 60; $round++) {
+            $edits = [];
+            foreach (self::check($code) as $problem) {
+                if ($problem['fix'] && $problem['fix']['safe']) {
+                    $edits[] = $problem['fix']['edits'];
+                }
+            }
+            if (!$edits) {
+                break;
+            }
+            $before = $code;
+            // later places first, so the earlier ones stay where they are
+            usort($edits, static fn ($a, $b) => $b[0][0] <=> $a[0][0]);
+            $limit = PHP_INT_MAX;
+            foreach ($edits as $group) {
+                usort($group, static fn ($a, $b) => $b[0] <=> $a[0]);
+                if ($group[0][1] > $limit) {
+                    continue;
+                }
+                $code = self::apply($code, $group);
+                $limit = end($group)[0];
+                $count++;
+            }
+            if ($code === $before) {
+                break;
+            }
+        }
+        return ['code' => $code, 'count' => $count];
+    }
+
+    /** @param array[] $edits [start, end, text] */
+    public static function apply(string $code, array $edits): string
+    {
+        usort($edits, static fn ($a, $b) => $b[0] <=> $a[0]);
+        foreach ($edits as [$start, $end, $text]) {
+            $code = substr_replace($code, $text, $start, $end - $start);
+        }
+        return $code;
+    }
+
+    private function add(string $level, string $key, array $params, int $start, int $end, ?array $edits = null, bool $safe = true): void
+    {
+        $before = substr($this->code, 0, $start);
+        $line = substr_count($before, "\n") + 1;
+        $newline = strrpos($before, "\n");
+        $this->problems["$key:$start"] ??= [
+            'level' => $level,
+            'key' => $key,
+            'text' => I18n::t($key, ...array_map(strval(...), $params)),
+            'line' => $line,
+            'column' => mb_strlen($newline === false ? $before : substr($before, $newline + 1)) + 1,
+            'start' => $start,
+            'end' => $end,
+            'fix' => $edits ? ['safe' => $safe, 'edits' => $edits] : null,
+        ];
+    }
+
+    /** @return array[] */
+    private function sorted(): array
+    {
+        $problems = array_values($this->problems);
+        usort($problems, static fn ($a, $b) => [self::LEVELS[$a['level']], $a['start']] <=> [self::LEVELS[$b['level']], $b['start']]);
+        return $problems;
+    }
+
+    private function text(Node $node): string
+    {
+        $text = preg_replace('/\s+/', ' ', $node->source($this->code));
+        return mb_strlen($text) > 60 ? mb_substr($text, 0, 57) . '...' : $text;
+    }
+
+    private function syntaxKey(SyntaxError $error): string
+    {
+        if ($error->key !== 'error-unexpected') {
+            return $error->key;
+        }
+        $two = substr($this->code, max(0, $error->pos - 1), 2);
+        if ($two === '&&' || $two === '||') {
+            return 'error-double';
+        }
+        return match ($error->token->type) {
+            'id', 'string', 'int', 'float' => 'error-missing-operator',
+            'op' => in_array($error->token->value, ['<', '>', '<=', '>=', '==', '===', '!=', '!=='], true) ? 'error-compare-chain' : $error->key,
+            default => $error->key,
+        };
+    }
+
+    /**
+     * unknown functions and variables, wrong number of arguments
+     * @param array<string, true> $known own variables that are set by now
+     * @return array<string, true>
+     */
+    private function names(Node $node, array $known): array
+    {
+        $set = function (string $name, Node $node) use (&$known): void {
+            if (Catalog::reserved($name)) {
+                $this->add('error', 'error-reserved', [$name], $node->start, $node->token->end);
+            }
+            $known[$name] = true;
+        };
+
+        if ($node->type === 'call') {
+            $name = $node->op;
+            $place = [$node->start, $node->token->end];
+            if (!isset(Evaluator::ARGS[$name])) {
+                $close = Catalog::closest(strtolower($name), array_keys(Evaluator::ARGS));
+                $this->add('error', $close ? 'error-unknown-function-close' : 'error-unknown-function', [$name, $close ?? ''], ...$place, edits: $close ? [[...$place, $close]] : null);
+            } else {
+                [$least, $most] = Evaluator::ARGS[$name];
+                $count = count($node->children);
+                if ($count < $least) {
+                    $this->add('error', 'error-few-arguments', [$name, $least, $count], ...$place);
+                } elseif ($count > $most) {
+                    $this->add('error', 'error-many-arguments', [$name, $most, $count], ...$place);
+                }
+            }
+            if (in_array($name, ['set', 'set_var'], true) && $node->children) {
+                foreach (array_slice($node->children, 1) as $child) {
+                    $known = $this->names($child, $known);
+                }
+                if ($node->children[0]->isString()) {
+                    $set(strtolower($node->children[0]->value()), $node);
+                } else {
+                    $this->add('error', 'error-set-name', [], $node->children[0]->start, $node->children[0]->end);
+                }
+                return $known;
+            }
+        }
+        if ($node->isVar() && $node->type === 'atom') {
+            $name = $node->name();
+            if (!isset($known[$name]) && !Catalog::variable($name) && !Catalog::removed($name)) {
+                $close = Catalog::closest($name, [...array_keys(Catalog::variables()), ...array_keys($known), 'true', 'false', 'null']);
+                $this->add('error', $close ? 'error-unknown-variable-close' : 'error-unknown-variable', [$node->token->value, $close ?? ''], $node->innerStart, $node->innerEnd, $close ? [[$node->innerStart, $node->innerEnd, $close]] : null);
+                $known[$name] = true;
+            }
+            return $known;
+        }
+        if ($node->type === 'if') {
+            $known = $this->names($node->children[0], $known);
+            $then = $this->names($node->children[1], $known);
+            return $then + ($node->children[2] ? $this->names($node->children[2], $known) : []);
+        }
+        foreach ($node->children as $child) {
+            $known = $child ? $this->names($child, $known) : $known;
+        }
+        if ($node->type === 'assign') {
+            $set($node->name(), $node);
+        } elseif (in_array($node->type, ['assignindex', 'append'], true) && !isset($known[$node->name()])) {
+            $this->add('error', 'error-unknown-variable', [$node->token->value, ''], $node->start, $node->token->end);
+        }
+        return $known;
+    }
+
+    private function unused(): void
+    {
+        $used = [];
+        foreach ($this->filter->nodes() as $node) {
+            if ($node->type === 'atom' && $node->isVar()) {
+                $used[$node->name()] = true;
+            }
+        }
+        foreach ($this->filter->assigned as $name => $places) {
+            if (!isset($used[$name]) && count($this->filter->root->children) > 1 && $this->filter->root->type === 'statements') {
+                $this->add('hint', 'hint-unused', [$name], $places[0]->start, $places[0]->end);
+            }
+        }
+    }
+
+    private function variable(Node $node): void
+    {
+        if ($node->type !== 'atom' || !$node->isVar()) {
+            return;
+        }
+        $name = $node->name();
+        $place = [$node->innerStart, $node->innerEnd];
+        if (Catalog::removed($name)) {
+            $this->add('error', 'error-removed-variable', [$name], ...$place);
+        } elseif (isset(Catalog::deprecated()[$name])) {
+            $new = Catalog::deprecated()[$name];
+            $this->add('warning', 'warning-deprecated', [$name, $new], ...$place, edits: [[...$place, $new]]);
+        } elseif (Catalog::variable($name)['protected'] ?? false) {
+            $this->add('hint', 'hint-protected', [$name], ...$place);
+        }
+    }
+
+    /** variables the chosen action doesn't have, and sizes checked without an action */
+    private function actions(): void
+    {
+        $actions = $this->filter->actions();
+        if ($actions !== null) {
+            foreach ($this->filter->nodes() as $node) {
+                if (!in_array($node->type, ['compare', 'keyword', 'call'], true)) {
+                    continue;
+                }
+                foreach ($node->children as $i => $child) {
+                    $value = $child->isVar('action') ? $node->children[1 - min($i, 1)] ?? null : null;
+                    if ($value?->isString() && $node->type === 'compare' && !in_array($value->value(), Catalog::ACTIONS, true)) {
+                        $close = Catalog::closest($value->value(), Catalog::ACTIONS);
+                        $this->add('warning', 'warning-unknown-action', [$value->value(), implode(', ', Catalog::ACTIONS)], $value->start, $value->end, $close ? [[$value->start, $value->end, "\"$close\""]] : null, false);
+                    }
+                }
+            }
+            // a variable alone in a row is there to show up in the log
+            $shown = [];
+            foreach ($this->filter->nodes() as $node) {
+                foreach ($node->type === 'statements' ? $node->children : [] as $child) {
+                    $shown[spl_object_id($child)] = true;
+                }
+            }
+            foreach ($this->filter->variables() as $name => $nodes) {
+                $nodes = array_values(array_filter($nodes, static fn ($node) => !isset($shown[spl_object_id($node)])));
+                if (!$nodes) {
+                    continue;
+                }
+                $has = Catalog::variable($name)['actions'];
+                if ($actions && $has && !array_intersect($has, $actions)) {
+                    $this->add('warning', 'warning-wrong-action', [$name, implode(', ', $actions), implode(', ', $has)], $nodes[0]->innerStart, $nodes[0]->innerEnd);
+                }
+            }
+            return;
+        }
+
+        $risky = null;
+        foreach ($this->filter->required() as $node) {
+            // a check like page_namespace == 0 already keeps new accounts and moves out
+            $page = array_filter(array_keys($this->filter->variables($node)), static fn ($name) => Catalog::variable($name)['group'] === 'page');
+            if ($page && (in_array($node->type, ['keyword', 'call'], true) || in_array($node->op, ['=', '==', '==='], true))) {
+                return;
+            }
+            $edits = array_filter(array_keys($this->filter->variables($node)), static fn ($name) => in_array('edit', Catalog::variable($name)['actions'], true) && !in_array('delete', Catalog::variable($name)['actions'], true));
+            if (!$edits) {
+                continue;
+            }
+            [$left, $right] = $node->children + [null, null];
+            if ($node->type === 'compare' && ($left->isVar() && in_array($node->op, ['<', '<='], true) && $right->isNumber() || $right->isVar() && in_array($node->op, ['>', '>='], true) && $left->isNumber())) {
+                $risky ??= $node;
+            } elseif ($node->type !== 'not' && $node->type !== 'logic') {
+                // something else already needs an edit
+                return;
+            }
+        }
+        if ($risky) {
+            $first = $this->filter->condition();
+            $or = $first->type === 'logic' && $first->op !== '&' && !$first->brackets;
+            $edits = $or
+                ? [[$first->start, $first->start, 'action == "edit" & ('], [$first->end, $first->end, ')']]
+                : [[$first->start, $first->start, "action == \"edit\" &\n"]];
+            $this->add('warning', 'warning-no-action', [$this->text($risky)], $risky->start, $risky->end, $edits, false);
+        }
+    }
+
+    /** a | b & c runs from left to right, most people expect & to go first */
+    private function mixedLogic(Node $node): void
+    {
+        if ($node->type !== 'logic') {
+            return;
+        }
+        $left = $node->children[0];
+        if ($left->type === 'logic' && !$left->brackets && $left->op !== $node->op && $node->op === '&') {
+            $this->add('warning', 'warning-mixed-logic', [$this->text($left)], $left->start, $node->children[1]->end, [[$left->start, $left->start, '('], [$left->end, $left->end, ')']]);
+        }
+    }
+
+    /** ! and "in" go before == and + */
+    private function order(Node $node): void
+    {
+        [$left, $right] = $node->children + [null, null];
+        if ($node->type === 'compare' && $left->type === 'not' && !$left->brackets && !($right->token?->type === 'keyword')) {
+            $inside = $left->children[0];
+            $this->add('warning', 'warning-not-first', [$this->text($left)], $left->start, $node->innerEnd, [[$inside->start, $inside->start, '('], [$right->end, $right->end, ')']], false);
+        }
+        $text = $right && $node->type === 'sum' && ($this->filter->type($right) === 'string' || $this->filter->constant($right)?->type === 'string');
+        if ($text && $node->op === '+' && $left->type === 'keyword' && !$left->brackets) {
+            $value = $left->children[1];
+            $this->add('warning', 'warning-plus-after-search', [$left->op, $this->text($right)], $value->start, $right->end, [[$value->start, $value->start, '('], [$right->end, $right->end, ')']], false);
+        }
+    }
+
+    /** 1 in [10, 11] is true, because lists become text */
+    private function listSearch(Node $node): void
+    {
+        if ($node->type !== 'keyword' || !in_array($node->op, ['in', 'contains'], true)) {
+            return;
+        }
+        [$needle, $list] = $node->op === 'in' ? $node->children : array_reverse($node->children);
+        if ($list->type !== 'array' || !$list->children || $needle->isLiteral()) {
+            return;
+        }
+        $type = $this->filter->type($needle);
+        $types = array_unique(array_map($this->filter->type(...), $list->children));
+        if ($type === 'array') {
+            return;
+        }
+        $same = $types === [$type];
+        $items = implode(', ', array_map(fn ($item) => $item->source($this->code), $list->children));
+        $edit = [[$node->innerStart, $node->innerEnd, 'equals_to_any(' . $needle->source($this->code) . ", $items)"]];
+        $this->add('warning', $type === 'int' ? 'warning-number-in-list' : 'warning-text-in-list', [$this->text($needle)], $node->start, $node->end, $same ? $edit : null, false);
+    }
+
+    /** a list is never equal to a text, and === needs the same type */
+    private function listCompare(Node $node): void
+    {
+        $strict = $node->type === 'compare' && in_array($node->op, ['===', '!=='], true);
+        if ($node->type === 'compare' && in_array($node->op, ['=', '==', '!=', '===', '!=='], true)) {
+            foreach ([[0, 1], [1, 0]] as [$a, $b]) {
+                [$list, $value] = [$node->children[$a], $node->children[$b]];
+                if ($this->filter->type($list) === 'array' && $list->isVar() && $value->isString()) {
+                    $not = in_array($node->op, ['!=', '!=='], true) ? '!' : '';
+                    $this->add('warning', 'warning-list-equals', [$list->name()], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, $not . '(' . $value->source($this->code) . ' in ' . $list->source($this->code) . ')']], false);
+                    return;
+                }
+            }
+        }
+        if ($strict || $node->type === 'call' && $node->op === 'equals_to_any') {
+            $type = $this->filter->type($node->children[0]);
+            foreach (array_slice($node->children, 1) as $other) {
+                $second = $this->filter->type($other);
+                if ($type !== '' && $second !== '' && $second !== 'null' && $type !== 'null' && $type !== $second && !$node->children[0]->isLiteral()) {
+                    $number = $type === 'int' && $other->isString() && ctype_digit($other->value());
+                    $text = $type === 'string' && $other->isNumber();
+                    $edit = $number ? $other->value() : ($text ? '"' . $other->value() . '"' : null);
+                    $this->add('warning', 'warning-other-type', [$this->text($node->children[0]), I18n::t("type-$type"), $this->text($other), I18n::t("type-$second")], $other->start, $other->end, $edit === null ? null : [[$other->start, $other->end, $edit]], false);
+                }
+            }
+        }
+    }
+
+    /** ccnorm() gives capitals, so searching it for small letters finds nothing */
+    private function neverSame(Node $node): void
+    {
+        $words = [];
+        $regex = false;
+        if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true) || $node->type === 'keyword' && in_array($node->op, ['contains', 'in'], true)) {
+            [$left, $right] = $node->children;
+            [$text, $words] = $left->type === 'call' ? [$left, [$right]] : [$right, [$left]];
+        } elseif ($node->type === 'keyword' && in_array($node->op, ['rlike', 'regex'], true)) {
+            [$text, $words] = [$node->children[0], [$node->children[1]]];
+            $regex = true;
+        } elseif ($node->type === 'call' && in_array($node->op, ['contains_any', 'contains_all', 'equals_to_any'], true) && count($node->children) > 1) {
+            [$text, $words] = [$node->children[0], array_slice($node->children, 1)];
+        } elseif ($node->type === 'call' && $node->op === 'rcount' && count($node->children) === 2) {
+            [$text, $words] = [$node->children[1], [$node->children[0]]];
+            $regex = true;
+        }
+        if (!$words || $text->type !== 'call' || !in_array($text->op, self::NORMALIZED, true)) {
+            return;
+        }
+        $change = match ($text->op) {
+            'ccnorm' => Evaluator::ccnorm(...),
+            'norm' => Evaluator::norm(...),
+            'lcase' => mb_strtolower(...),
+            'ucase' => mb_strtoupper(...),
+        };
+        foreach ($words as $word) {
+            $value = $regex ? $this->filter->constant($word)?->string() : ($word->isString() ? $word->value() : null);
+            if ($value === null) {
+                continue;
+            }
+            if ($regex) {
+                // only look at plain letters, a set like [a-zA-Z] or \w is fine
+                $letters = preg_replace('/\\\\\\\\|\[(?:\\\\.|[^\]])*\]|\\\\(?:[pPxgkQ](?:\{[^}]*\})?|.)|\(\?[^:=!]*[:=!)]|\[:\w+:\]/u', '', $value);
+                if (!str_contains($value, '(?i') && ($text->op === 'lcase' ? preg_match('/\p{Lu}/u', $letters) : preg_match('/\p{Ll}/u', $letters))) {
+                    $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], $word->start, $word->end);
+                }
+            } elseif ($change($value) !== $value && $change($value) !== '') {
+                $this->add('warning', 'warning-never-same', [$this->text($word), $text->op, $change($value)], $word->start, $word->end, [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]], false);
+            }
+        }
+    }
+
+    /** what changed with temporary accounts */
+    private function accounts(Node $node): void
+    {
+        [$left, $right] = $node->children + [null, null];
+        if ($node->type === 'call' && in_array($node->op, ['ip_in_range', 'ip_in_ranges'], true) && $left?->isVar('user_name')) {
+            $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);
+        }
+        if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true)) {
+            $zero = $left->isVar('user_age') && $right->value() === 0 || $right->isVar('user_age') && $left->value() === 0;
+            $null = $left->isVar('user_editcount') && $right->token?->value === 'null' || $right->isVar('user_editcount') && $left->token?->value === 'null';
+            if ($zero || $null) {
+                $this->add('warning', 'warning-logged-out', [$this->text($node)], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, 'equals_to_any(user_type, "ip", "temp")']], false);
+            }
+        }
+        if ($node->type === 'keyword' && in_array($node->op, ['rlike', 'irlike', 'regex'], true) && $left->isVar('user_name')) {
+            $regex = $this->filter->constant($right)?->string() ?? '';
+            if (preg_match('/\\\\d(?:\+|\{1,3\})\\\\\.|^\^?\d{1,3}\\\\\.\d/', $regex)) {
+                $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);
+            }
+        }
+    }
+
+    private function calls(Node $node): void
+    {
+        if ($node->type !== 'call') {
+            return;
+        }
+        // length(added_lines) > 500 is about 500 lines, not 500 characters
+        $list = $node->children[0] ?? null;
+        if (in_array($node->op, ['length', 'strlen'], true) && $list?->isVar() && str_contains($list->name(), '_lines') && $this->bigNumberNear($node)) {
+            $this->add('warning', 'warning-length-lines', [$list->name()], $node->start, $node->end, [[$list->innerStart, $list->innerEnd, 'string(' . $list->name() . ')']], false);
+        }
+        if (in_array($node->op, ['rcount', 'ircount'], true) && count($node->children) === 1) {
+            $this->add('warning', 'warning-count-one', [$node->op], $node->start, $node->end);
+        }
+        if (in_array($node->op, ['ip_in_range', 'ip_in_ranges'], true)) {
+            foreach (array_slice($node->children, 1) as $range) {
+                if ($range->isString() && !Ip::range($range->value())) {
+                    $this->add('error', 'error-ip-range', [$range->value()], $range->start, $range->end);
+                }
+            }
+        }
+    }
+
+    private function bigNumberNear(Node $call): bool
+    {
+        foreach ($this->filter->nodes() as $node) {
+            if ($node->type === 'compare' && in_array($call, $node->children, true)) {
+                foreach ($node->children as $other) {
+                    if ($other->isNumber() && abs($other->value()) >= 50) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private function regex(Node $node): void
+    {
+        $which = match (true) {
+            $node->type === 'keyword' && in_array($node->op, ['rlike', 'irlike', 'regex'], true) => 1,
+            $node->type === 'call' && in_array($node->op, ['rcount', 'ircount', 'get_matches'], true) && count($node->children) === 2 => 0,
+            $node->type === 'call' && $node->op === 'str_replace_regexp' && count($node->children) === 3 => 1,
+            default => null,
+        };
+        if ($which === null) {
+            return;
+        }
+        $part = $node->children[$which];
+        $regex = $this->filter->constant($part)?->string();
+        if ($regex === null) {
+            return;
+        }
+        $place = [$part->start, $part->end];
+        $problem = Regex::problem($regex);
+        if ($problem) {
+            $this->add('error', 'error-bad-regex', [$problem['message']], ...$place);
+            return;
+        }
+        if ($node->type === 'keyword' && Regex::always($regex)) {
+            $this->add('warning', 'warning-regex-empty', [], ...$place);
+            return;
+        }
+        $reader = new Regex();
+        if ($reader->slow($reader->parse($regex))) {
+            $this->add('warning', 'warning-regex-slow', [], ...$place);
+        }
+        if (preg_match('/(?<![\\\\\]*+?)])\.(?:com|org|net|info|ru|cn|io|co|xyz|in|top|site)\b/', $regex)) {
+            $this->add('hint', 'hint-regex-dot', [], ...$place);
+        }
+        if (preg_match('/^(?:\.\*\??)[^|]+$|^[^|]*[^|\\\\]\.\*\??$/', $regex) && $node->type === 'keyword') {
+            $this->add('hint', 'hint-regex-around', [], ...$place);
+        }
+        if ($node->op === 'rlike' && $part->isString() && Regex::plain($regex)) {
+            $text = $node->children[0]->source($this->code);
+            $this->add('hint', 'hint-regex-plain', [], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, "$text contains " . $part->source($this->code)]]);
+        }
+    }
+
+    private function repeated(): void
+    {
+        foreach ($this->filter->nodes() as $node) {
+            if ($node->type !== 'logic' || $node->op === '^') {
+                continue;
+            }
+            $seen = [];
+            foreach ($node->chain() as $part) {
+                $shape = $part->shape();
+                if (isset($seen[$shape])) {
+                    $this->add('hint', 'hint-repeated', [$this->text($part)], $part->start, $part->end);
+                }
+                $seen[$shape] = true;
+            }
+        }
+    }
+
+    /** nothing light stands in front of the heavy variable */
+    private function heavyFirst(): void
+    {
+        $required = $this->filter->required();
+        $first = $required[0] ?? null;
+        if (!$first || $this->filter->cost($first) < Catalog::HEAVY) {
+            return;
+        }
+        foreach ($this->filter->variables($first) as $name => $nodes) {
+            if (Catalog::variable($name)['cost'] < Catalog::HEAVY) {
+                continue;
+            }
+            $light = str_ends_with($name, '_pst') && Catalog::variable(substr($name, 0, -4)) ? substr($name, 0, -4)
+                : ['added_links' => 'added_lines', 'removed_links' => 'removed_lines', 'new_links' => 'new_wikitext', 'old_links' => 'old_wikitext', 'new_text' => 'added_lines', 'new_html' => 'added_lines', 'new_pst' => 'new_wikitext'][$name] ?? null;
+            $this->add('hint', $light ? 'hint-heavy-instead' : 'hint-heavy-first', [$name, $light ?? ''], $nodes[0]->innerStart, $nodes[0]->innerEnd);
+        }
+    }
+}
