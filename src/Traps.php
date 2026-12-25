@@ -26,10 +26,13 @@ class Traps
             $traps->title($node);
             $traps->time($node);
             $traps->pattern($node);
+            $traps->useless($node);
+            $traps->mixed($node);
         }
         foreach ($filter->chains() as $node) {
             $traps->lonely($node);
             $traps->opposite($node);
+            $traps->range($node);
         }
         return $traps->found;
     }
@@ -211,6 +214,97 @@ class Traps
     }
 
     /** user_age < 7 is seven seconds */
+    /** lines and checks that change nothing */
+    private function useless(Node $node): void
+    {
+        if ($node->type === 'statements') {
+            foreach (array_slice($node->children, 0, -1) as $line) {
+                if (!in_array($line->type, ['compare', 'keyword'], true) || array_filter([...$line->walk()], static fn ($part) => in_array($part->type, ['assign', 'append', 'assignindex'], true))) {
+                    continue;
+                }
+                $left = $line->children[0];
+                if (in_array($line->op, ['=', '=='], true) && $left->isVar() && !Catalog::variable($left->name())) {
+                    $this->add('warning', 'warning-not-set', [$left->name(), $line->op], $line, [[$line->innerStart, $line->innerEnd, $this->text($left) . ' := ' . $this->text($line->children[1])]]);
+                } else {
+                    $this->add('warning', 'warning-thrown-away', [$this->text($line)], $line);
+                }
+            }
+        }
+        if ($node->type !== 'compare') {
+            return;
+        }
+        [$left, $right] = $node->children;
+        if (self::value($left) && self::value($right)) {
+            $this->add('hint', 'hint-no-variable', [$this->text($node)], $node);
+        }
+        $counts = $left->type === 'call' && in_array($left->op, ['count', 'rcount', 'ircount', 'length', 'strlen'], true);
+        if ($counts && $right->token?->type === 'int' && $right->value() === 0 && in_array($node->op, ['>=', '<'], true)) {
+            $this->add('warning', $node->op === '<' ? 'warning-below-zero' : 'warning-from-zero', [$left->op], $node, $node->op === '<' ? null : [[$node->innerStart, $node->innerEnd, $this->text($left) . ' > 0']]);
+        }
+    }
+
+    /** two kinds of values that never fit together */
+    private function mixed(Node $node): void
+    {
+        $type = $this->filter->type(...);
+        if ($node->type === 'keyword') {
+            foreach ($node->children as $part) {
+                // "a" | "b" has its own tip
+                if ($type($part) === 'bool' && !$part->isVar() && !$part->isLiteral()) {
+                    $this->add('warning', 'warning-bool-search', [$this->text($part), $node->op], $part);
+                }
+            }
+            [$left, $right] = $node->children;
+            [$text, $word] = $node->op === 'in' ? [$right, $left] : [$left, $right];
+            if (in_array($node->op, ['in', 'contains'], true) && $this->lines($word) && $text->isVar() && ($text->name() === 'summary' || preg_match('/(?:title|name)$/', $text->name())) && $type($text) === 'string') {
+                $this->add('warning', 'warning-lines-in', [$this->text($word), $text->name()], $node);
+            }
+            return;
+        }
+        if ($node->type === 'call' && in_array($node->op, ['contains_any', 'contains_all'], true) && count($node->children) > 1) {
+            $words = array_slice($node->children, 1);
+            if ($node->op === 'contains_any' && array_filter($words, static fn ($word) => !$word->isString() || $word->value() !== '') === []) {
+                $this->add('warning', 'warning-empty-text', [], $node);
+            }
+            $first = $node->children[0];
+            if ($node->op === 'contains_any' && $first->isVar() && $type($first) === 'int') {
+                $numbers = array_filter($words, static fn ($word) => $word->token?->type === 'int' || $word->isString() && preg_match('/^(?:0|[1-9]\d{0,17})$/', $word->value()));
+                $list = implode(', ', array_map(static fn ($word) => (string)$word->value(), $words));
+                $this->add('warning', 'warning-number-parts', [$node->op, $first->name()], $node, $numbers === $words ? [[$node->innerStart, $node->innerEnd, 'equals_to_any(' . $this->text($first) . ", $list)"]] : null);
+            }
+            return;
+        }
+        if ($node->type !== 'compare' || !in_array($node->op, ['=', '==', '!='], true)) {
+            return;
+        }
+        foreach ([[0, 1], [1, 0]] as [$a, $b]) {
+            [$one, $other] = [$node->children[$a], $node->children[$b]];
+            $not = $node->op === '!=';
+            $name = $one->isVar() ? $one->name() : '';
+            if ($name !== '' && $type($one) === 'array' && !$other->isLiteral() && $type($other) === 'string') {
+                $this->add('warning', 'warning-list-equals', [$name], $node, [[$node->innerStart, $node->innerEnd, ($not ? '!' : '') . '(' . $this->text($other) . ' in ' . $this->text($one) . ')']]);
+            } elseif ($name !== '' && $type($one) === 'array' && $other->isNumber()) {
+                $zero = $other->value() === 0;
+                $this->add('warning', 'warning-list-number', [$name], $node, [[$node->innerStart, $node->innerEnd, $zero ? "$name " . ($not ? '!=' : '==') . ' []' : 'length(' . $this->text($one) . ") $node->op " . $this->text($other)]]);
+            } elseif ($name !== '' && $type($one) === 'int' && $other->isString() && $other->value() !== '' && !is_numeric($other->value())) {
+                $this->add('warning', 'warning-number-text', [$name, $this->text($other)], $node);
+            } elseif ($name !== '' && $type($one) === 'string' && $name !== 'timestamp' && !preg_match('/(?:title|name)$/', $name) && $other->token?->type === 'int' && $other->value() === 0) {
+                $this->add('warning', 'warning-text-zero', [$name], $node, [[$other->start, $other->end, '""']]);
+            } elseif ($name === '' && $this->lines($one) && $other->isString() && $other->value() !== '' && !str_contains($other->value(), "\n")) {
+                $this->add('warning', 'warning-lines-equal', [$this->text($one)], $node);
+            }
+        }
+    }
+
+    /** added_lines as a text, lcase(added_lines) too. it has a line break after every line */
+    private function lines(Node $node): bool
+    {
+        if ($node->type === 'call' && in_array($node->op, ['lcase', 'ucase', 'string', 'ccnorm'], true)) {
+            return isset($node->children[0]) && $this->lines($node->children[0]);
+        }
+        return $node->isVar() && (bool)preg_match('/_lines(?:_pst)?$/', Catalog::deprecated()[$node->name()] ?? $node->name()) && $this->filter->type($node) === 'array';
+    }
+
     private function time(Node $node): void
     {
         if ($node->type !== 'compare' || !in_array($node->op, ['<', '>', '<=', '>='], true)) {
@@ -294,6 +388,47 @@ class Traps
             if ($child->isVar('edit_diff') || $child->isVar('edit_diff_pst')) {
                 $better = $child->isVar('edit_diff') ? 'added_lines' : 'added_lines_pst';
                 $this->add('hint', 'hint-diff', [$child->name(), $better], $child, [[$child->start, $child->end, $better]]);
+            }
+        }
+    }
+
+    /** the highest (1) or the lowest (-1) limit */
+    private static function edge(array $limits, int $way): array
+    {
+        usort($limits, static fn ($a, $b) => $way * ($b[0] <=> $a[0]));
+        return $limits[0];
+    }
+
+    /** a > 5 & a < 3 is never true, a > 3 | a < 5 always is */
+    private function range(Node $node): void
+    {
+        $limits = [];
+        foreach ($node->chain() as $part) {
+            if ($part->type !== 'compare' || !in_array($part->op, ['<', '>', '<=', '>='], true)) {
+                continue;
+            }
+            [$left, $right] = $part->children;
+            $op = $part->op;
+            if ($right->isVar()) {
+                [$left, $right, $op] = [$right, $left, strtr($op, '<>', '><')];
+            }
+            $number = $this->filter->variables($right) || $this->filter->assigned ? null : $this->filter->constant($right);
+            if (!$left->isVar() || $this->filter->type($left) !== 'int' || $number?->type !== 'int') {
+                continue;
+            }
+            // whole numbers, so > 5 is the same as >= 6
+            $value = $number->number() + (['>' => 1, '<' => -1][$op] ?? 0);
+            $limits[$left->name()][$op[0]][] = [$value, $part];
+        }
+        foreach ($limits as $name => $sides) {
+            if (count($sides) < 2) {
+                continue;
+            }
+            $all = $node->op === '&';
+            [$from, $first] = $all ? self::edge($sides['>'], 1) : self::edge($sides['>'], -1);
+            [$to, $second] = $all ? self::edge($sides['<'], -1) : self::edge($sides['<'], 1);
+            if ($all ? $from > $to : $from <= $to + 1) {
+                $this->add('warning', $all ? 'warning-no-number' : 'warning-any-number', [$name], $first->start > $second->start ? $first : $second);
             }
         }
     }

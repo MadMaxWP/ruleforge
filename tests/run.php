@@ -207,6 +207,28 @@ same(false, str_contains(json_encode(Explain::run('count(removed_lines) == 0')),
 $list = static fn ($code) => in_array('warning-matches-list', array_column(Lint::check($code), 'key'), true);
 same(true, $list('m := get_matches("^[^/]+", page_title); user_name != m'), 'list from get_matches');
 same(false, $list('m := get_matches("^[^/]+", page_title); user_name != m[0]'), 'item from get_matches');
+// a tip and rules that need it, then rules that look like it and are fine
+foreach ([
+    'warning-not-set' => ['t := summary; t = lcase(t); t rlike "a+b"', 't := summary; t := lcase(t); t rlike "a+b"'],
+    'warning-thrown-away' => ['user_editcount < 5; action == "edit"', 'user_editcount; action == "edit"'],
+    'warning-from-zero' => ['rcount("a", summary) >= 0', 'strpos(summary, "a") >= 0'],
+    'warning-below-zero' => ['length(summary) < 0', 'edit_delta < 0'],
+    'warning-bool-search' => ['new_wikitext contains ("a" in new_wikitext)', '"a" in new_wikitext'],
+    'warning-lines-in' => ['added_lines in summary', 'added_lines in old_wikitext'],
+    'warning-lines-equal' => ['lcase(added_lines) == "a"', 'rmwhitespace(added_lines) == "a"'],
+    'warning-number-parts' => ['contains_any(page_id, "12", "34")', 'equals_to_any(page_id, 12, 34)'],
+    'warning-number-text' => ['page_namespace == "User"', 'page_namespace == "2"'],
+    'warning-list-number' => ['added_links == 0', 'length(added_links) == 0'],
+    'warning-list-equals' => ['user_name != page_recent_contributors', 'user_name != page_first_contributor'],
+    'warning-text-zero' => ['user_emailconfirm == 0', 'page_title == 0'],
+    'warning-empty-text' => ['contains_any(summary, "")', 'summary == ""'],
+    'warning-no-number' => ['edit_delta > 500 & edit_delta < 100', 'edit_delta > 100 & edit_delta < 500'],
+    'warning-any-number' => ['edit_delta > 100 | edit_delta < 500', 'edit_delta > 500 | edit_delta < 100'],
+    'hint-no-variable' => ['1 == 1', 'page_id == 1'],
+] as $key => [$wrong, $fine]) {
+    same([true, false], [in_array($key, array_column(Lint::check($wrong), 'key'), true), in_array($key, array_column(Lint::check($fine), 'key'), true)], $key);
+}
+same('equals_to_any(page_id, 12, 34)', Lint::apply('contains_any(page_id, "12", "34")', Lint::check('contains_any(page_id, "12", "34")')[0]['fix']['edits']), 'fix for a part of a number');
 same(true, Opener::form('/* nothing */')['notes'], 'only a comment');
 same('contains_any(summary, "a", "b")', Optimizer::run('"a" in summary | summary contains "b"')['code'], 'join');
 same('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"', Optimizer::run('m := get_matches("a", summary); length(m) > 0 & m[0] == "a"')['code'], 'guards stay in front');
