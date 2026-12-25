@@ -328,16 +328,28 @@
 
     var templates = document.getElementById('template');
     if (templates) {
+        var groups = {};
         Object.keys(rf.data.templates).forEach(function (name) {
-            templates.append(el('option', { value: name }, t('template-' + name)));
+            var group = rf.data.templates[name].group;
+            if (!groups[group]) {
+                groups[group] = el('optgroup', { label: t('examples-' + group) });
+                templates.append(groups[group]);
+            }
+            groups[group].append(el('option', { value: name }, t('template-' + name)));
         });
-        templates.addEventListener('change', function () {
+        var pick = function () {
             var picked = rf.data.templates[templates.value];
             form = picked ? JSON.parse(JSON.stringify({ match: picked.match, items: picked.items })) : { match: 'all', items: [] };
             then = Object.assign({ by: ['user'], times: 3, seconds: 60 }, picked && picked.then ? JSON.parse(JSON.stringify(picked.then)) : {});
             document.getElementById('name').value = picked ? t('template-' + templates.value) : '';
             start();
-        });
+        };
+        templates.addEventListener('change', pick);
+        var wanted = new URLSearchParams(location.search).get('template');
+        if (rf.data.templates[wanted]) {
+            templates.value = wanted;
+            pick();
+        }
     }
     document.getElementById('name').addEventListener('input', update);
     start();

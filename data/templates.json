@@ -1,5 +1,7 @@
 {
 	"links": {
+		"group": "spam",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_groups",
@@ -21,9 +23,193 @@
 				"fresh": true
 			}
 		],
-		"match": "all"
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nBuy it at https://shop.example/now"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nMore text without a link"
+		}
+	},
+	"userlinks": {
+		"group": "spam",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					2
+				]
+			},
+			{
+				"subject": "page_new",
+				"op": "yes"
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "http://\nhttps://",
+				"loose": "case"
+			}
+		],
+		"yes": {
+			"old": "",
+			"new": "We are the best, see https://firm.example",
+			"title": "User:Firm",
+			"namespace": "2"
+		},
+		"no": {
+			"old": "",
+			"new": "I like maps.",
+			"title": "User:Bob",
+			"namespace": "2"
+		}
+	},
+	"shortlinks": {
+		"group": "spam",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "bit.ly/\ntinyurl.com/\ngoo.gl/\nt.ly/",
+				"loose": "case",
+				"fresh": true
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nsee https://bit.ly/3xyz"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nsee https://example.org/bit"
+		}
+	},
+	"email": {
+		"group": "spam",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+",
+				"loose": "case"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nWrite to sales@firm.example"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nMeet @ noon"
+		}
+	},
+	"phone": {
+		"group": "spam",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "\\+\\d[\\d\\s().-]{7,}\\d",
+				"loose": "exact"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nCall +1 555 010 9999"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nBuilt in 1955, used until 2010"
+		}
+	},
+	"lookalike": {
+		"group": "spam",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "casino\nviagra",
+				"loose": "lookalike",
+				"fresh": true
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nBest c@s1n0 in town"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nBest cinema in town"
+		}
+	},
+	"words": {
+		"group": "damage",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "badword\nanother bad word",
+				"loose": "spaced",
+				"fresh": true
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nyou b.a.d.w.o.r.d"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\na nice word"
+		}
 	},
 	"blank": {
+		"group": "damage",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_groups",
@@ -48,9 +234,18 @@
 				"value": 50
 			}
 		],
-		"match": "all"
+		"yes": {
+			"old": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"new": ""
+		},
+		"no": {
+			"old": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n"
+		}
 	},
 	"remove": {
+		"group": "damage",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_editcount",
@@ -76,65 +271,18 @@
 				"loose": "case"
 			}
 		],
-		"match": "all"
-	},
-	"words": {
-		"items": [
-			{
-				"subject": "user_groups",
-				"op": "not",
-				"value": "autoconfirmed"
-			},
-			{
-				"subject": "added_lines",
-				"op": "any",
-				"value": "badword\nanother bad word",
-				"loose": "spaced",
-				"fresh": true
-			}
-		],
-		"match": "all"
-	},
-	"repeat": {
-		"items": [
-			{
-				"subject": "user_groups",
-				"op": "not",
-				"value": "autoconfirmed"
-			},
-			{
-				"subject": "added_lines",
-				"op": "regex",
-				"value": "([^\\s=\\-*#:|])\\1{9,}",
-				"loose": "case"
-			}
-		],
-		"match": "all"
-	},
-	"caps": {
-		"items": [
-			{
-				"subject": "user_groups",
-				"op": "not",
-				"value": "autoconfirmed"
-			},
-			{
-				"subject": "page_namespace",
-				"op": "is",
-				"value": [
-					0
-				]
-			},
-			{
-				"subject": "added_lines",
-				"op": "regex",
-				"value": "(?:\\p{Lu}[\\s!]*){20,}",
-				"loose": "exact"
-			}
-		],
-		"match": "all"
+		"yes": {
+			"old": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n"
+		}
 	},
 	"refs": {
+		"group": "damage",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_groups",
@@ -160,9 +308,120 @@
 				"loose": "case"
 			}
 		],
-		"match": "all"
+		"yes": {
+			"old": "A good article text with many words in it.\nFact.<ref>Book</ref>",
+			"new": "A good article text with many words in it.\nFact."
+		},
+		"no": {
+			"old": "A good article text with many words in it.\nFact.<ref>Book</ref>",
+			"new": "A good article text with many words in it.\nFact!<ref>Book</ref>"
+		}
 	},
-	"phone": {
+	"notice": {
+		"group": "damage",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "more_removed",
+				"op": "",
+				"value": "\\{\\{(?:delete|speedy|db-|afd|prod)"
+			}
+		],
+		"yes": {
+			"old": "{{delete|reason=spam}}\nA good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\n"
+		},
+		"no": {
+			"old": "{{delete|reason=spam}}\nA good article text with many words in it.\n",
+			"new": "{{delete|reason=spam}}\nA good article text with many words in it.\nA good article text with many words in it.\n"
+		}
+	},
+	"redirect": {
+		"group": "damage",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "old_size",
+				"op": "more",
+				"value": 500
+			},
+			{
+				"subject": "new_wikitext",
+				"op": "starts",
+				"value": "#redirect",
+				"loose": "case"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"new": "#REDIRECT [[Other]]"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nSee [[Other]]"
+		}
+	},
+	"otheruser": {
+		"group": "damage",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					2
+				]
+			},
+			{
+				"subject": "page_new",
+				"op": "no"
+			},
+			{
+				"subject": "code",
+				"op": "",
+				"value": "!contains_any(page_title, user_name)"
+			}
+		],
+		"yes": {
+			"old": "Hi, I am Bob.",
+			"new": "Bob is silly",
+			"title": "User:Bob",
+			"namespace": "2",
+			"user": "Newcomer"
+		},
+		"no": {
+			"old": "Hi, I am Bob.",
+			"new": "Hi, I am Bob the builder.",
+			"title": "User:Bob",
+			"namespace": "2",
+			"user": "Bob"
+		}
+	},
+	"repeat": {
+		"group": "damage",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_groups",
@@ -172,13 +431,86 @@
 			{
 				"subject": "added_lines",
 				"op": "regex",
-				"value": "\\+\\d[\\d\\s().-]{7,}\\d",
+				"value": "([^\\s=\\-*#:|])\\1{9,}",
+				"loose": "case"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\naaaaaaaaaaaaaaaa"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nballoon"
+		}
+	},
+	"caps": {
+		"group": "damage",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "(?:\\p{Lu}[\\s!]*){20,}",
 				"loose": "exact"
 			}
 		],
-		"match": "all"
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nTHIS IS THE VERY BEST THING EVER"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nNASA and ESA"
+		}
+	},
+	"test": {
+		"group": "damage",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "'''Bold text'''\n''Italic text''\n[[Link title]]\n[http://www.example.com link title]\nInsert non-formatted text here",
+				"loose": "exact"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\n'''Bold text'''"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\n'''Bob'''"
+		}
 	},
 	"short": {
+		"group": "pages",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_groups",
@@ -208,9 +540,227 @@
 				"loose": "case"
 			}
 		],
-		"match": "all"
+		"yes": {
+			"old": "",
+			"new": "Bob is cool."
+		},
+		"no": {
+			"old": "",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n"
+		}
+	},
+	"nosource": {
+		"group": "pages",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "page_new",
+				"op": "yes"
+			},
+			{
+				"subject": "new_size",
+				"op": "more",
+				"value": 3000
+			},
+			{
+				"subject": "new_wikitext",
+				"op": "none",
+				"value": "<ref\n{{sfn",
+				"loose": "case"
+			}
+		],
+		"yes": {
+			"old": "",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n"
+		},
+		"no": {
+			"old": "",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n<ref>Book</ref>"
+		}
+	},
+	"signature": {
+		"group": "pages",
+		"match": "all",
+		"items": [
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "~~~~",
+				"loose": "exact"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nI agree. ~~~~"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nAbout ~50 people"
+		}
+	},
+	"emoji": {
+		"group": "pages",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]",
+				"loose": "exact"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nSo nice 😀"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nSo nice :)"
+		}
+	},
+	"invisible": {
+		"group": "pages",
+		"match": "all",
+		"items": [
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "[\\x{200B}\\x{200E}\\x{200F}\\x{202A}-\\x{202E}\\x{2060}\\x{FEFF}]",
+				"loose": "exact",
+				"fresh": true
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nzero​width"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nzero width"
+		}
+	},
+	"script": {
+		"group": "pages",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "regex",
+				"value": "(?:\\p{Cyrillic}[\\s\\p{P}]*){30,}",
+				"loose": "exact"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nЭто очень длинный текст на другом языке для примера"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nHis name is Иван"
+		}
+	},
+	"nosummary": {
+		"group": "pages",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"match": "any",
+				"items": [
+					{
+						"subject": "edit_delta",
+						"op": "grew",
+						"value": 3000
+					},
+					{
+						"subject": "edit_delta",
+						"op": "shrank",
+						"value": 3000
+					}
+				]
+			},
+			{
+				"subject": "summary",
+				"op": "shorter",
+				"value": 1,
+				"loose": "case"
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"summary": ""
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\nA good article text with many words in it.\n",
+			"summary": "more about the history"
+		}
 	},
 	"fast": {
+		"group": "users",
+		"match": "all",
 		"items": [
 			{
 				"subject": "user_groups",
@@ -237,9 +787,18 @@
 				"user"
 			]
 		},
-		"match": "all"
+		"yes": {
+			"old": "",
+			"new": "A good article text with many words in it.\n"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\n"
+		}
 	},
 	"name": {
+		"group": "users",
+		"match": "all",
 		"items": [
 			{
 				"subject": "action",
@@ -256,6 +815,139 @@
 				"loose": "lookalike"
 			}
 		],
-		"match": "all"
+		"yes": {
+			"action": "createaccount",
+			"user": "B4dw0rd"
+		},
+		"no": {
+			"action": "createaccount",
+			"user": "Sunflower"
+		}
+	},
+	"move": {
+		"group": "users",
+		"match": "all",
+		"items": [
+			{
+				"subject": "action",
+				"op": "is",
+				"value": [
+					"move"
+				]
+			},
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			}
+		],
+		"yes": {
+			"action": "move"
+		},
+		"no": {
+			"action": "edit",
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\n"
+		}
+	},
+	"upload": {
+		"group": "users",
+		"match": "all",
+		"items": [
+			{
+				"subject": "action",
+				"op": "is",
+				"value": [
+					"upload"
+				]
+			},
+			{
+				"subject": "user_groups",
+				"op": "not",
+				"value": "autoconfirmed"
+			},
+			{
+				"subject": "file_mime",
+				"op": "starts",
+				"value": "video/",
+				"loose": "case"
+			}
+		],
+		"no": {
+			"action": "edit",
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\n"
+		}
+	},
+	"temporary": {
+		"group": "users",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_type",
+				"op": "is",
+				"value": [
+					"ip",
+					"temp"
+				]
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			},
+			{
+				"subject": "added_lines",
+				"op": "any",
+				"value": "http://\nhttps://",
+				"loose": "case",
+				"fresh": true
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nhttps://shop.example",
+			"type": "temp",
+			"user": "~2026-1",
+			"groups": "*, temp"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nhttps://shop.example"
+		}
+	},
+	"range": {
+		"group": "users",
+		"match": "all",
+		"items": [
+			{
+				"subject": "user_unnamed_ip",
+				"op": "in",
+				"value": "192.0.2.0/24\n2001:db8::/32"
+			},
+			{
+				"subject": "page_namespace",
+				"op": "is",
+				"value": [
+					0
+				]
+			}
+		],
+		"yes": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\n",
+			"type": "ip",
+			"user": "192.0.2.55",
+			"groups": "*"
+		},
+		"no": {
+			"old": "A good article text with many words in it.\n",
+			"new": "A good article text with many words in it.\nA good article text with many words in it.\n",
+			"type": "ip",
+			"user": "198.51.100.7",
+			"groups": "*"
+		}
 	}
 }

@@ -49,6 +49,26 @@ class Catalog
             || isset(Evaluator::ARGS[$name]) || in_array($name, Tokenizer::KEYWORDS, true);
     }
 
+    /** a line that shows how a variable is used */
+    public static function example(string $name): string
+    {
+        static $lines = null;
+        $lines ??= json_decode(file_get_contents(__DIR__ . '/../data/examples.json'), true)['variables'];
+        if (isset($lines[$name])) {
+            return $lines[$name];
+        }
+        // moves have the same variables twice
+        if (preg_match('/^moved_(?:from|to)_(.+)$/', $name, $m) && isset($lines["page_$m[1]"])) {
+            return str_replace("page_$m[1]", $name, $lines["page_$m[1]"]);
+        }
+        return match (self::variable($name)['type'] ?? '') {
+            'bool' => $name,
+            'int' => "$name > 5",
+            'array' => "length($name) > 0",
+            default => "$name contains \"text\"",
+        };
+    }
+
     /** closest known word, for "did you mean" */
     public static function closest(string $word, array $words): ?string
     {

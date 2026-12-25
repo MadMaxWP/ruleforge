@@ -3,7 +3,9 @@
 use Ruleforge\Catalog;
 use Ruleforge\Evaluator;
 use Ruleforge\Explain;
+use Ruleforge\Filter;
 use Ruleforge\I18n;
+use Ruleforge\Tokenizer;
 
 $variables = Catalog::variables();
 ksort($variables);
@@ -14,9 +16,20 @@ $usage = [
     'set' => 'set("name", value)', 'set_var' => 'set_var("name", value)', 'equals_to_any' => 'equals_to_any(value, value, value...)',
 ];
 $signs = [
-    '&' => 'and', '|' => 'or', '!' => 'not', '==' => 'equal', '===' => 'strict', '< >' => 'less', 'in' => 'in', 'contains' => 'contains',
-    'like' => 'like', 'rlike' => 'rlike', 'irlike' => 'irlike', 'name := value' => 'set', 'if a then b else c end' => 'if', '/* note */' => 'comment',
+    '&' => ['and', 'user_age < 3600 & page_namespace == 0'], '|' => ['or', 'page_namespace == 0 | page_namespace == 2'], '!' => ['not', '!("sysop" in user_groups)'],
+    '( )' => ['brackets', '(page_namespace == 0 | page_namespace == 2) & user_age < 3600'],
+    '==  !=' => ['equal', 'action != "move"'], '===  !==' => ['strict', 'page_namespace === 0'], '<  >  <=  >=' => ['less', 'user_editcount <= 10'],
+    'in' => ['in', '"spam" in summary'], 'contains' => ['contains', 'summary contains "spam"'], 'like' => ['like', 'page_title like "List of *"'],
+    'rlike' => ['rlike', 'summary rlike "[0-9]{5}"'], 'irlike' => ['irlike', 'summary irlike "spam|scam"'],
+    '+  -  *  /  %  **' => ['math', 'new_size > old_size * 2'], '[ ]' => ['list', 'get_matches("(\\d+) (\\w+)", summary)[1] == "5"'],
+    ':=' => ['set', "words := \"spam|scam\";\nadded_lines irlike words"], ';' => ['steps', "a := page_namespace == 0;\nb := user_age < 3600;\na & b"],
+    'if then else end' => ['if', "if page_namespace == 0 then\n\tuser_age < 3600\nelse\n\tuser_blocked\nend"], '/* */' => ['comment', '/* new users only */ user_age < 3600'],
 ];
+$calls = json_decode(file_get_contents(__DIR__ . '/../data/examples.json'), true)['functions'];
+$result = static function (string $code): string {
+    $value = (new Evaluator([]))->run((new Filter($code))->root)->native();
+    return is_array($value) ? '[' . implode(', ', array_map(static fn ($item) => Tokenizer::quote((string)$item), $value)) . ']' : (is_string($value) ? Tokenizer::quote($value) : var_export($value, true));
+};
 ?>
 <h1><?= I18n::h('nav-reference') ?></h1>
 <hr>
@@ -46,6 +59,7 @@ $signs = [
             echo ' &middot; ' . I18n::h('reference-needs', $variable['extension']);
         }
         ?></small>
+        <br><code class="sample" dir="ltr"><?= e(Catalog::example($variable['name'])) ?></code>
     </li>
 <?php endforeach ?>
 </ul>
@@ -56,14 +70,23 @@ $signs = [
     <li class="list-group-item">
         <code><?= e($usage[$function] ?? $function . ($most === INF ? '(text, word, word...)' : '(text)')) ?></code>
         <br><?= I18n::h("func-$function", '`' . (str_contains($usage[$function] ?? '', '(ip') ? 'ip' : (preg_match('/\("?(\w+)/', $usage[$function] ?? '(text', $m) ? $m[1] : 'text')) . '`', '`' . (preg_match('/, (\w+)/', $usage[$function] ?? '', $m) ? $m[1] : 'text') . '`', '`' . (preg_match('/, \w+, (\w+)/', $usage[$function] ?? '', $m) ? $m[1] : '') . '`') ?>
+<?php if (isset($calls[$function]) && !str_starts_with($function, 'set')) : ?>
+        <br><code class="sample" dir="ltr"><?= e($calls[$function]) ?></code> <?= I18n::h('reference-gives') ?> <code dir="ltr"><?= e($result($calls[$function])) ?></code>
+<?php elseif (isset($calls[$function])) : ?>
+        <br><code class="sample" dir="ltr"><?= e($calls[$function]) ?></code>
+<?php endif ?>
     </li>
 <?php endforeach ?>
 </ul>
 
 <h2><?= I18n::h('reference-operators') ?></h2>
 <ul class="list-group searchable">
-<?php foreach ($signs as $sign => $text) : ?>
-    <li class="list-group-item"><code><?= e($sign) ?></code><br><?= I18n::h("sign-$text") ?></li>
+<?php foreach ($signs as $sign => [$text, $example]) : ?>
+    <li class="list-group-item">
+        <code><?= e($sign) ?></code>
+        <br><?= I18n::h("sign-$text") ?>
+        <br><code class="sample" dir="ltr"><?= e($example) ?></code>
+    </li>
 <?php endforeach ?>
 </ul>
 
