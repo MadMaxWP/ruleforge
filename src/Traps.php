@@ -647,6 +647,8 @@ class Traps
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
         // a redirect like ^#redirect only works at the very start, so ^ is right there
         $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');
+        // ^\s* skips the empty lines first, so it is meant for the start of the whole text
+        $lines = $lines || preg_match('/^(?:\(\?[a-z]+\))?\^\\\\s\*(?:[^|()\\\\]|\\\\.|(\((?:[^()\\\\]|\\\\.|(?1))*\)))*$/su', $regex);
         // (^|[^=]) and (\s|$) also find a line break, so every line is fine there
         $other = '(?:\[\^[^\]]*\]|\[[^\]]*\\\\[sW][^\]]*\]|\\\\[sW][*+?]?)';
         $left = preg_replace(["/\\((?:\\?[:=])?(?:[\^$]\\|$other|$other\\|[\^$])\\)/u", '/\^(?:\\\\s[*+?]?)*\\\\?#(?:\\\\s[*+?]?)*(?=\(|\p{L})/u'], '', $regex);
