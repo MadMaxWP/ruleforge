@@ -463,11 +463,11 @@ class Traps
     }
 
     /** signs that never fit where they are */
-    private function misplaced(string $regex, Node $part): void
+    private function misplaced(string $regex, Node $part): bool
     {
         $free = preg_replace('/\[\^?\]?(?:\\\\.|\[:\w+:\]|[^\]\\\\])*\]/su', '[]', $regex);
         if (preg_match('/\(\?[a-z]*x|\(\*|\(\?\(/', $free)) {
-            return;
+            return false;
         }
         // \blol\b\bLol\b without the | in between
         if (preg_match('/(?<!\\\\)[\p{L}\p{N}_](?:\\\\b)+[\p{L}\p{N}_]/u', $free, $m)) {
@@ -477,9 +477,11 @@ class Traps
         if (preg_match('/\\\\b[\p{L}\p{N} ]+((?<!\\\\)[!,;:]|\\\\[.?!])\\\\b(?=$|[|)])/u', $free, $m)) {
             $this->add('warning', 'warning-edge-sign', [$m[1]], $part);
         }
-        if (preg_match('/(?:(?<!\\\\)[\p{L}\p{N}]|\\\\[^\w\s])(\^)|(?<!\\\\)(\$)(?:[\p{L}\p{N}]|\\\\[^\w\s])/u', $free, $m)) {
+        if (preg_match('/(?:(?<!\\\\)[\p{L}\p{N}]|\\\\[^\w\s])(\^)|(?<!\\\\)(\$)(?:[\p{L}\p{N}]|\\\\[^\w\s])|\((?:\?:)?(\$)\|[^()|]*\)[\p{L}\p{N}]/u', $free, $m)) {
             $this->add('warning', 'warning-anchor-inside', [end($m)], $part);
+            return true;
         }
+        return false;
     }
 
     /** lines and checks that change nothing */
@@ -644,14 +646,16 @@ class Traps
             }
             $this->add('warning', 'warning-regex-edge', [], $this->filter->origin($part), $part->isString() && $edits ? $edits : null);
         }
-        $this->misplaced($regex, $this->filter->origin($part));
+        $misplaced = $this->misplaced($regex, $this->filter->origin($part));
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
         // a redirect like ^#redirect only works at the very start, so ^ is right there
-        $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');
+        $lines = $misplaced || preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');
         // ^\s* skips the empty lines first, so it is meant for the start of the whole text
         $lines = $lines || preg_match('/^(?:\(\?[a-z]+\))?\^\\\\s\*(?:[^|()\\\\]|\\\\.|(\((?:[^()\\\\]|\\\\.|(?1))*\)))*$/su', $regex);
         // [^x]*$ runs over line breaks, so it is meant for the end of the whole text
         $lines = $lines || preg_match('/\[\^(?:\\\\.|[^\]])+\][*+]\$$/', $regex);
+        // (\}\}|$) is a template that is not closed before the text ends
+        $lines = $lines || !preg_match('/(?<!\\\\)[\^$]/', preg_replace(['/\((?:\?:)?(?:\\\\?[\]})>])+\|\$\)/', '/\[\^?(?:\\\\.|[^\]])*\]/'], '', $regex));
         // a new page is added as a whole, there ^ is the start of the page
         $lines = $lines || str_starts_with($plain, '^') && !str_contains($plain, '|') && $this->newPage();
         // [^{]{{a in the same filter finds it on the other lines
