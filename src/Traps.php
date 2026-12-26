@@ -597,6 +597,7 @@ class Traps
     {
         $depth = 0;
         $parts = [''];
+        $plain = preg_replace('/^\(\?[a-z]+\)/', '', $plain);
         foreach (mb_str_split($plain) as $sign) {
             $depth += ['(' => 1, ')' => -1][$sign] ?? 0;
             if ($sign === '|' && $depth === 0) {
@@ -649,6 +650,14 @@ class Traps
         $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');
         // ^\s* skips the empty lines first, so it is meant for the start of the whole text
         $lines = $lines || preg_match('/^(?:\(\?[a-z]+\))?\^\\\\s\*(?:[^|()\\\\]|\\\\.|(\((?:[^()\\\\]|\\\\.|(?1))*\)))*$/su', $regex);
+        // [^x]*$ runs over line breaks, so it is meant for the end of the whole text
+        $lines = $lines || preg_match('/\[\^(?:\\\\.|[^\]])+\][*+]\$$/', $regex);
+        // a new page is added as a whole, there ^ is the start of the page
+        $lines = $lines || str_starts_with($plain, '^') && !str_contains($plain, '|') && $this->newPage();
+        // [^{]{{a in the same filter finds it on the other lines
+        $lines = $lines || str_starts_with($regex, '^') && preg_match('/\[\^[^\]]+\]' . preg_quote(substr($regex, 1), '/') . '/', $this->filter->code);
+        // ^[^\n]* in the same filter, the writer thought of lines
+        $lines = $lines || preg_match('/["\']\^\[\^[^\]]*\\\\n[^\]]*\]/', $this->filter->code);
         // (^|[^=]) and (\s|$) also find a line break, so every line is fine there
         $other = '(?:\[\^[^\]]*\]|\[[^\]]*\\\\[sW][^\]]*\]|\\\\[sW][*+?]?)';
         $left = preg_replace(["/\\((?:\\?[:=])?(?:[\^$]\\|$other|$other\\|[\^$])\\)/u", '/\^(?:\\\\s[*+?]?)*\\\\?#(?:\\\\s[*+?]?)*(?=\(|\p{L})/u'], '', $regex);
@@ -665,6 +674,19 @@ class Traps
             $this->add('hint', 'hint-lines', [$text->name()], $this->filter->origin($part), $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
         }
         $this->diff($node, $regex);
+    }
+
+    /** the filter only looks at new pages */
+    private function newPage(): bool
+    {
+        foreach ($this->filter->required() as $node) {
+            if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true) && $node->children[1]->value() === 0
+                && $node->children[0]->isVar() && in_array($node->children[0]->name(), ['old_size', 'page_id', 'article_articleid', 'page_age', 'article_age'], true)
+            ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** edit_diff has more than what was added */

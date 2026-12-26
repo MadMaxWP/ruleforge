@@ -411,6 +411,9 @@ $wiki = Wiki::find('hi.wikipedia.org');
 same([null, null, null], [$wiki->known('page_namespace == 1'), $wiki->known('page_namespace == 2'), $wiki->known('page_id == 1')], 'no tips about the wiki when it does not answer');
 same(1, $asked, 'the wiki is asked once');
 Wiki::$fake = $before;
+// ^ is right for a new page, there all of it is added
+same(false, in_array('hint-lines', array_column(Lint::check('old_size == 0 & added_lines rlike "^\{\{a"'), 'key'), true), 'no line tip for new pages');
+same(true, in_array('hint-lines', array_column(Lint::check('old_size > 0 & added_lines rlike "^\{\{a"'), 'key'), true), 'line tip for other edits');
 // a tip about a pattern in a variable is where the pattern is written
 $marked = static fn ($code, $key) => array_values(array_map(static fn ($problem) => [$problem['line'], mb_substr(explode("\n", $code)[$problem['line'] - 1], $problem['column'] - 1, $problem['length'])], array_filter(Lint::check($code), static fn ($problem) => $problem['key'] === $key)));
 same([[2, '.com']], $marked("/* links */\nsites := \"a|b.com\";\nadded_lines rlike sites", 'hint-regex-dot'), 'dot in a variable');

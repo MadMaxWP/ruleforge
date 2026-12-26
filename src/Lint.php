@@ -586,6 +586,25 @@ class Lint
         }
     }
 
+    /** user_age == 0 | user_age < 86400, the other part finds temporary accounts too */
+    private function covered(Node $node): bool
+    {
+        foreach ($this->filter->nodes() as $list) {
+            $parts = $list->type === 'logic' && $list->op === '|' ? $list->chain() : [];
+            if (!in_array($node, $parts, true)) {
+                continue;
+            }
+            foreach ($parts as $part) {
+                if ($part->type === 'compare' && in_array($part->op, ['<', '<='], true) && $part->children[0]->isVar() && in_array($part->children[0]->name(), ['user_age', 'user_editcount'], true)
+                    || $part->type === 'not' && preg_match('/^\W*(?:["\'](?:auto)?confirmed["\']\s+in\s+user_(?:groups|rights)|user_(?:groups|rights)\s+contains\s+["\'](?:auto)?confirmed["\'])\W*$/i', $this->text($part))
+                ) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** what changed with temporary accounts */
     private function accounts(Node $node): void
     {
@@ -601,7 +620,7 @@ class Lint
         if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true)) {
             $zero = $left->isVar('user_age') && $right->value() === 0 || $right->isVar('user_age') && $left->value() === 0;
             $null = $left->isVar('user_editcount') && $right->token?->value === 'null' || $right->isVar('user_editcount') && $left->token?->value === 'null';
-            if (($zero || $null) && !isset($this->filter->variables()['user_type'])) {
+            if (($zero || $null) && !isset($this->filter->variables()['user_type']) && !$this->covered($node)) {
                 $this->add('warning', 'warning-logged-out', [$this->text($node)], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, 'equals_to_any(user_type, "ip", "temp")']], false);
             }
         }
@@ -713,8 +732,7 @@ class Lint
             }
             $inside = $node->children[0];
             $list = $inside->type === 'logic' && $inside->op === '|';
-            // !(a >= b) alone is just a < b
-            $signs = $list ? ['=', '==', '===', '<=', '>='] : ['=', '==', '==='];
+            $signs = ['=', '==', '==='];
             foreach ($list ? $inside->chain() : [$inside] as $part) {
                 if ($part->type === 'compare' && in_array($part->op, $signs, true) && $counts($part->children[0]) && $counts($part->children[1])) {
                     $this->add('hint', 'hint-both-zero', [], $part->start, $part->end);
@@ -758,7 +776,7 @@ class Lint
                 continue;
             }
             $light = str_ends_with($name, '_pst') && Catalog::variable(substr($name, 0, -4)) ? substr($name, 0, -4)
-                : ['added_links' => 'added_lines', 'removed_links' => 'removed_lines', 'new_links' => 'new_wikitext', 'old_links' => 'old_wikitext', 'new_text' => 'added_lines', 'new_html' => 'added_lines', 'new_pst' => 'new_wikitext'][$name] ?? null;
+                : ['added_links' => 'added_lines', 'removed_links' => 'removed_lines', 'new_links' => 'new_wikitext', 'old_links' => 'old_wikitext', 'new_text' => 'added_lines', 'new_pst' => 'new_wikitext'][$name] ?? null;
             $this->add('hint', $light ? 'hint-heavy-instead' : 'hint-heavy-first', [$name, $light ?? ''], $nodes[0]->innerStart, $nodes[0]->innerEnd);
         }
     }
