@@ -223,8 +223,15 @@ class Optimizer
         $last = count($parts) - 1;
         $start = $group->innerStart;
         // a comment on the same line belongs to the first part, one above is about everything
+        // unless the other parts have one above them too
+        $above = '';
+        foreach ($this->filter->comments as $comment) {
+            if ($comment->start > $parts[0]->end && $comment->end <= $parts[$last]->start && preg_match('/\n[ \t]*\z/', substr($code, 0, $comment->start)) && preg_match('/\G[ \t]*\n/', $code, $m, 0, $comment->end)) {
+                $above = '\n?[ \t]*';
+            }
+        }
         foreach (array_reverse($this->filter->comments) as $comment) {
-            if ($comment->end <= $start && preg_match('/^[ \t]*$/', substr($code, $comment->end, $start - $comment->end))) {
+            if ($comment->end <= $start && preg_match("/^[ \t]*$above\\z/", substr($code, $comment->end, $start - $comment->end))) {
                 $start = $comment->start;
             }
         }

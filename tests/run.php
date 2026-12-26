@@ -183,6 +183,13 @@ same(
     Optimizer::run('/* heavy */ added_links contains "a" & /* cheap */ action == "edit"')['code'],
     'comments'
 );
+// one about the whole filter stays on top
+same("/* about it */\naction == \"edit\" &\nadded_links contains \"a\"", Optimizer::run("/* about it */\nadded_links contains \"a\" &\naction == \"edit\"")['code'], 'comment on top');
+same(
+    "/* cheap */\naction == \"edit\" &\n/* heavy */\nadded_links contains \"a\"",
+    Optimizer::run("/* heavy */\nadded_links contains \"a\" &\n/* cheap */\naction == \"edit\"")['code'],
+    'a comment above every check'
+);
 same(
     'page_namespace == 3 & !("autoconfirmed" in user_rights) & user_name != page_title',
     Optimizer::run('!("autoconfirmed" in user_rights) & page_namespace == 3 & user_name != page_title')['code'],
