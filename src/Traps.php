@@ -134,7 +134,7 @@ class Traps
         // count(added_lines, "x"), the word goes first
         if ($node->type === 'call' && in_array($node->op, ['count', 'rcount', 'ircount', 'get_matches'], true) && count($node->children) === 2) {
             [$first, $second] = $node->children;
-            if ($first->isVar() && $second->isString() && !isset($this->filter->assigned[$first->name()])) {
+            if ($first->isVar() && !in_array($first->name(), ['action', 'user_name', 'user_type', 'account_name'], true) && $second->isString() && !isset($this->filter->assigned[$first->name()])) {
                 $this->add('warning', 'warning-count-order', [$node->op], $node, [[$first->start, $first->end, $this->text($second)], [$second->start, $second->end, $this->text($first)]]);
             }
         }
@@ -606,6 +606,10 @@ class Traps
     private function diff(Node $node, string $regex = ''): void
     {
         if (!in_array($node->type, ['keyword', 'call'], true) || preg_match('/[+@-]|\\\\n/', preg_replace(['/\[\^?(?:\\\\.|[^\]+@])*\]/', '/(?<=[\w)}\].])\+/'], 'x', $regex))) {
+            return;
+        }
+        // "-{{author" in edit_diff looks for a removed line
+        if (array_filter($node->children, static fn ($child) => $child->isString() && preg_match('/^[+@-]|\n/', $child->value()))) {
             return;
         }
         foreach ($node->children as $child) {

@@ -449,7 +449,8 @@ class Lint
         }
         $type = $this->filter->type($needle);
         $types = array_unique(array_map($this->filter->type(...), $list->children));
-        if ($type === 'array') {
+        // no kind of user is a part of another one
+        if ($type === 'array' || $needle->isVar('user_type')) {
             return;
         }
         if ($type === 'int') {
@@ -579,11 +580,13 @@ class Lint
     /** what changed with temporary accounts */
     private function accounts(Node $node): void
     {
+        // who asks for the kind of user or writes about the new variable knows it already
+        $known = isset($this->filter->variables()['user_type']) || stripos($this->code, 'user_unnamed_ip') !== false;
         [$left, $right] = $node->children + [null, null];
-        if ($node->type === 'call' && in_array($node->op, ['ip_in_range', 'ip_in_ranges'], true) && $left?->isVar('user_name')) {
+        if ($node->type === 'call' && in_array($node->op, ['ip_in_range', 'ip_in_ranges'], true) && $left?->isVar('user_name') && !$known) {
             $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);
         }
-        if ($node->type === 'compare' && $left->isVar('user_name') && $right->isString() && filter_var($right->value(), FILTER_VALIDATE_IP)) {
+        if ($node->type === 'compare' && $left->isVar('user_name') && $right->isString() && filter_var($right->value(), FILTER_VALIDATE_IP) && !$known) {
             $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);
         }
         if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true)) {
@@ -593,7 +596,7 @@ class Lint
                 $this->add('warning', 'warning-logged-out', [$this->text($node)], $node->start, $node->end, [[$node->innerStart, $node->innerEnd, 'equals_to_any(user_type, "ip", "temp")']], false);
             }
         }
-        if ($node->type === 'keyword' && in_array($node->op, ['rlike', 'irlike', 'regex'], true) && $left->isVar('user_name')) {
+        if ($node->type === 'keyword' && in_array($node->op, ['rlike', 'irlike', 'regex'], true) && $left->isVar('user_name') && !$known) {
             $regex = $this->filter->constant($right)?->string() ?? '';
             if (preg_match('/\\\\d(?:\+|\{1,3\})\\\\\.|^\^?\d{1,3}\\\\\.\d/', $regex)) {
                 $this->add('warning', 'warning-ip-name', [], $left->start, $left->end, [[$left->innerStart, $left->innerEnd, 'user_unnamed_ip']], false);

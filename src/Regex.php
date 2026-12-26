@@ -292,18 +292,22 @@ class Regex
     }
 
     /** a repeat inside a repeat, like (a+)+, can take forever on a long text */
-    public function slow(array $part, bool $repeated = false): bool
+    public function slow(array $part, bool $repeated = false, bool $last = true): bool
     {
         $endless = static fn (array $item) => ($item['max'] ?? 1) === -1 && empty($item['possessive']);
         if ($part['type'] === 'atomic' || !isset($part['items'])) {
             return false;
         }
-        $repeated = $repeated || $endless($part);
+        // a look ahead is done once it fits
+        $last = $last || $part['type'] === 'look';
+        // when nothing after it can fail, no other way is ever tried
+        $repeated = $repeated || $endless($part) && !$last;
         foreach ($part['items'] as $i => $item) {
+            $end = $last && ($part['type'] !== 'all' || !array_filter(array_slice($part['items'], $i + 1), static fn ($next) => ($next['min'] ?? 1) > 0));
             if (!in_array($item['type'], ['text', 'class', 'set'], true)) {
                 // (x(a+)y)+ is kept apart by x and y as well
                 $apart = $part['type'] === 'all' && $this->apart($part['items'], $i, null);
-                if ($this->slow($item, $repeated && !$apart)) {
+                if ($this->slow($item, $repeated && !$apart, $end)) {
                     return true;
                 }
             } elseif ($repeated && $endless($item) && !($part['type'] === 'all' && $this->apart($part['items'], $i, $item))) {
