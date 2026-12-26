@@ -388,6 +388,29 @@ foreach (require __DIR__ . '/tips.php' as $key => $rules) {
         }
     }
 }
+// groups and namespaces of the wiki the filter is on
+$setup = ['host' => 'xx.wikipedia.org', 'groups' => ['*', 'user', 'sysop', 'autopatrolled'], 'namespaces' => [-1, 0, 1, 2, 3, 4, 10, 100]];
+foreach ([
+    'hint-no-namespace' => [['page_namespace == 104', 'equals_to_any(page_namespace, 0, 118)', 'page_namespace in [2, 118]', 'article_namespace != 104', 'moved_to_namespace == 118'], ['page_namespace == 100', 'equals_to_any(page_namespace, 0, 2)', 'page_namespace > 0', 'page_id == 104']],
+    'hint-no-group' => [['"editor" in user_groups', 'contains_any(user_groups, "sysop", "extendedconfirmed")'], ['"sysop" in user_groups', '"autopatrol" in user_groups', '"editor" in global_user_groups', '"editor" in user_rights']],
+] as $key => $sides) {
+    foreach ($sides as $side => $rules) {
+        foreach ($rules as $code) {
+            same(!$side, in_array($key, array_column(Lint::check($code, '', $setup), 'key'), true), "$key: $code");
+            same(false, in_array($key, array_column(Lint::check($code), 'key'), true), "$key only when the wiki is known: $code");
+        }
+    }
+}
+$before = Wiki::$fake;
+$asked = 0;
+Wiki::$fake = static function () use (&$asked) {
+    $asked++;
+    throw new WikiError('down');
+};
+$wiki = Wiki::find('hi.wikipedia.org');
+same([null, null, null], [$wiki->known('page_namespace == 1'), $wiki->known('page_namespace == 2'), $wiki->known('page_id == 1')], 'no tips about the wiki when it does not answer');
+same(1, $asked, 'the wiki is asked once');
+Wiki::$fake = $before;
 // a tip about a pattern in a variable is where the pattern is written
 $marked = static fn ($code, $key) => array_values(array_map(static fn ($problem) => [$problem['line'], mb_substr(explode("\n", $code)[$problem['line'] - 1], $problem['column'] - 1, $problem['length'])], array_filter(Lint::check($code), static fn ($problem) => $problem['key'] === $key)));
 same([[2, '.com']], $marked("/* links */\nsites := \"a|b.com\";\nadded_lines rlike sites", 'hint-regex-dot'), 'dot in a variable');

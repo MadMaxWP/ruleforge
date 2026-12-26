@@ -2,7 +2,7 @@
 
 require __DIR__ . '/../bootstrap.php';
 
-use Ruleforge\{Builder, Explain, Filter, Formatter, I18n, Lint, Load, Move, Optimizer, Regex, Repair, SyntaxError, WikiError};
+use Ruleforge\{Builder, Explain, Filter, Formatter, I18n, Lint, Load, Move, Optimizer, Regex, Repair, SyntaxError, Wiki, WikiError};
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -110,11 +110,17 @@ try {
     }
     switch ($action) {
         case 'check':
+            // a filter on meta can be for every wiki
+            try {
+                $wiki = $text('wiki') === '' ? null : Wiki::find($text('wiki'));
+            } catch (WikiError) {
+                $wiki = null;
+            }
             reply(['problems' => array_map(static function (array $problem): array {
                 unset($problem['start'], $problem['end']);
                 $problem['fix'] = $problem['fix'] ? ($problem['fix']['safe'] ? 'safe' : 'changes') : null;
                 return $problem;
-            }, Lint::check($rules))]);
+            }, Lint::check($rules, setup: $wiki && !$wiki->isMeta() ? $wiki->known($rules) : null))]);
         case 'fix':
             $repaired = Repair::all($rules);
             $repaired === null ? reply(['error' => I18n::t('check-fix-failed')], 422) : reply(['rules' => Lint::fix($repaired)['code']]);

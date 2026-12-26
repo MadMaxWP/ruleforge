@@ -216,12 +216,32 @@ class Wiki
     {
         $reply = $this->get(['action' => 'query', 'meta' => 'siteinfo', 'siprop' => 'usergroups|namespaces|extensions|general'], 3600);
         return [
+            'host' => $this->host,
             'name' => $reply['query']['general']['wikiid'] ?? '',
             'language' => $reply['query']['general']['lang'] ?? '',
             'groups' => array_column($reply['query']['usergroups'] ?? [], 'name'),
             'namespaces' => array_map(intval(...), array_column($reply['query']['namespaces'] ?? [], 'id')),
             'extensions' => array_column($reply['query']['extensions'] ?? [], 'name'),
         ];
+    }
+
+    private ?array $known = null;
+
+    /** the setup for tips about some rules, null when it isn't needed or can't be loaded */
+    public function known(string $rules, bool $global = false): ?array
+    {
+        if ($global || !preg_match('/namespace|user_groups/i', $rules)) {
+            return null;
+        }
+        // asked once for a whole scan, also when the wiki doesn't answer
+        if ($this->known === null) {
+            try {
+                $this->known = $this->setup();
+            } catch (WikiError) {
+                $this->known = [];
+            }
+        }
+        return ($this->known['groups'] ?? []) && ($this->known['namespaces'] ?? []) ? $this->known : null;
     }
 
     /** @param int[] $ids @return array<int, array> revision by id, with its page */

@@ -226,7 +226,7 @@
 				showProblems( saved, whole );
 			} else if ( rules ) {
 				button.setDisabled( true );
-				ask( { rules: whole } ).then( ( problems ) => {
+				ask( { rules: whole, wiki } ).then( ( problems ) => {
 					button.setDisabled( false );
 					showProblems( problems, whole );
 					changed();

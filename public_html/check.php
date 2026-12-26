@@ -26,8 +26,10 @@ if (strlen($code) > 200_000) {
 }
 
 // a wiki doesn't turn on a filter with variables it doesn't know
-$from = $code === '' ? null : Load::source($source, $code)['filter'] ?? null;
+$place = $code === '' ? null : Load::source($source, $code);
+$from = $place['filter'] ?? null;
 $saved = $from['enabled'] ?? false ? $from['pattern'] : '';
+$setup = $place ? (new Wiki($place['host']))->known($code, $place['global']) : null;
 
 $do = field('do');
 $old = $code;
@@ -45,7 +47,7 @@ if ($code !== '' && $do === 'all') {
     }
     $data['message'] = $count ? ['success', I18n::h('check-fixed', $count)] : ['warning', I18n::h('check-fix-failed')];
 } elseif ($code !== '' && preg_match('/^fix-(\d+)$/', $do, $m)) {
-    $problem = Lint::check($code, $saved)[(int)$m[1]] ?? null;
+    $problem = Lint::check($code, $saved, $setup)[(int)$m[1]] ?? null;
     if ($problem && $problem['fix']) {
         $code = Lint::apply($code, $problem['fix']['edits']);
         $data['message'] = ['success', I18n::h('check-fixed', 1)];
@@ -65,7 +67,7 @@ if ($data['source']) {
     $data['last'] = (new Wiki($data['source']['host']))->lastHit($data['source']['id']);
     $data = ['wiki' => $data['source']['host'], 'id' => (string)$data['source']['id']] + $data;
 }
-$data['problems'] = $code === '' ? null : Lint::check($code, $saved);
+$data['problems'] = $code === '' ? null : Lint::check($code, $saved, $setup);
 $data['light'] = null;
 $data['everywhere'] = [];
 $data['readable'] = false;

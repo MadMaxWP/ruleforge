@@ -36,9 +36,10 @@ class Lint
 
     /**
      * @param string $saved the rules a wiki accepted already, what these came from
+     * @param ?array $setup groups and namespaces of the wiki, from Wiki::setup()
      * @return array[] every problem has level, text, line, column, start, end and maybe a fix
      */
-    public static function check(string $code, string $saved = ''): array
+    public static function check(string $code, string $saved = '', ?array $setup = null): array
     {
         $lint = new self();
         $lint->saved = $saved;
@@ -71,12 +72,14 @@ class Lint
             $lint->calls($node);
             $lint->regex($node);
         }
-        foreach (Traps::find($lint->filter) as [$level, $key, $params, $node, $edits, $safe]) {
+        foreach ([...Traps::find($lint->filter), ...Nearly::find($lint->filter, $setup)] as [$level, $key, $params, $node, $edits, $safe]) {
             $place = match ($key) {
                 // {0,80 without the }, not the {0,80} before it
                 'hint-regex-upto', 'warning-regex-braces' => $lint->spot($node, '/(?<!\\\\)' . preg_quote($params[0], '/') . '(?![\d,}])/'),
                 'warning-edge-inside', 'warning-edge-sign' => $lint->spot($node, '/' . preg_quote($params[0], '/') . '(?:\\\\b)?/u'),
                 'warning-anchor-inside' => $lint->spot($node, '/(?<=[\p{L}\p{N}])\^|(?<=\\\\[^\w\s])\^|(?<!\\\\)\$(?=[\p{L}\p{N}]|\\\\[^\w\s])/u'),
+                'hint-regex-set-or', 'warning-regex-set-word', 'warning-regex-http' => $lint->spot($node, '/' . preg_quote($params[0], '/') . '/'),
+                'warning-regex-set-open' => $lint->spot($node, '/(?<![\\\\\]])\](?:[*+?]|\{\d)/'),
                 'hint-lines' => $lint->spot($node, '/(?<![^|("\'])\^|\$(?![^|)"\'])/'),
                 default => [$node->start, $node->end],
             };
@@ -428,6 +431,10 @@ class Lint
     private function order(Node $node): void
     {
         [$left, $right] = $node->children + [null, null];
+        // !page_namespace % 2 == 1
+        while ($node->type === 'compare' && in_array($left->type, ['mul', 'sum', 'pow'], true) && !$left->brackets) {
+            $left = $left->children[0];
+        }
         if ($node->type === 'compare' && $left->type === 'not' && !$left->brackets && !($right->token?->type === 'keyword')) {
             $inside = $left->children[0];
             $this->add('warning', 'warning-not-first', [$this->text($left)], $left->start, $node->innerEnd, [[$inside->start, $inside->start, '('], [$right->end, $right->end, ')']], false);

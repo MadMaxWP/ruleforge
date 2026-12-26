@@ -211,6 +211,11 @@ class Traps
             && $left->isVar() && $this->filter->type($left) === 'string' && !preg_match('/[*?\[\]\\\\]/', $right->value())
         ) {
             $this->add('hint', 'hint-like-plain', [$node->op], $node, [[$node->innerStart, $node->innerEnd, $this->alone($node, $this->text($left) . ' == ' . $this->text($right))]], true);
+        } elseif ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString() && $left->isVar()
+            && preg_match('/^(?:added|removed)_lines(?:_pst)?$/', $left->name()) && !preg_match('/[*?\[\]\\\\]/', $right->value())
+        ) {
+            $word = $this->text($right);
+            $this->add('warning', 'warning-like-line', [$node->op, $left->name()], $node, [[$right->start, $right->end, $word[0] . '*' . substr($word, 1, -1) . '*' . $word[0]]]);
         }
     }
 
@@ -291,6 +296,9 @@ class Traps
             'not', 'if' => [$node->children[0]],
             default => [],
         };
+        if ($node->type === 'not' && $node->children[0]->isString()) {
+            $this->add('warning', 'warning-value-true', [$this->text($node->children[0])], $node->children[0]);
+        }
         foreach ($asked as $part) {
             $this->alwaysTrue($part);
         }
@@ -427,13 +435,14 @@ class Traps
     /** a pattern where only plain text is looked for, "(a|b)" in summary */
     private function plain(Node $node): void
     {
-        $call = $node->type === 'call' && in_array($node->op, ['contains_any', 'contains_all', 'count'], true);
+        $call = $node->type === 'call' && in_array($node->op, ['contains_any', 'contains_all', 'count', 'str_replace'], true);
         if (!$call && ($node->type !== 'keyword' || !in_array($node->op, ['in', 'contains'], true))) {
             return;
         }
         [$left, $right] = $node->children + [null, null];
         $words = match (true) {
             $node->op === 'count' => $right ? [$left] : [],
+            $node->op === 'str_replace' => $right ? [$right] : [],
             $call => array_slice($node->children, 1),
             default => [$node->op === 'in' ? $left : $right],
         };
@@ -441,9 +450,13 @@ class Traps
             $value = $word->isString() ? $word->value() : '';
             // [[File:A (b|c)]] is wikitext
             $links = preg_replace('/\[\[[^\]]*\]\]/', '', $value);
-            if (preg_match('/\((?:\?:)?[^()\[\]{}]+\|[^()\[\]{}]*\)|\\\\[bdws]|\\\\[.()\[{]|\.[*+]|\[[a-z]-[a-z]\]/iu', $links) && Regex::problem($value) === null) {
+            if (preg_match('/\((?:\?:)?[^()\[\]{}]+\|[^()\[\]{}]*\)|\\\\[bdws]|\\\\[.()\[{]|\.[*+]|\[[a-z]-[a-z]\]|^\\\\[^\w\s]$/iu', $links) && Regex::problem($value) === null) {
                 $text = $node->op === 'in' ? $right : $left;
                 $edit = $call ? null : [[$node->innerStart, $node->innerEnd, $this->alone($node, $this->text($text) . ' rlike ' . $this->text($word))]];
+                if ($node->op === 'str_replace') {
+                    $this->add('warning', 'warning-replace-pattern', [], $word, [[$node->innerStart, $node->innerStart + strlen('str_replace'), 'str_replace_regexp']]);
+                    continue;
+                }
                 $this->add('warning', 'warning-pattern-as-text', [$node->op], $word, $edit);
             }
         }

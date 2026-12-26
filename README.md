@@ -28,7 +28,7 @@ Pushing to `main` deploys to Toolforge. The repo needs the secret `TOOLS_DEPLOY_
 
 ## API
 
-Send `action` to `/api.php` with `rules`, or with `wiki` and `id`. Use POST for `rules`, because addresses can end up in the server log.
+Send `action` to `/api.php` with `rules`, or with `wiki` and `id`. Use POST for `rules`, because addresses can end up in the server log. Send `wiki` with `rules` to check its groups and namespaces too.
 
 | Action | Returns |
 | --- | --- |
