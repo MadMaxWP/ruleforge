@@ -414,6 +414,15 @@ Wiki::$fake = $before;
 // ^ is right for a new page, there all of it is added
 same(false, in_array('hint-lines', array_column(Lint::check('old_size == 0 & added_lines rlike "^\{\{a"'), 'key'), true), 'no line tip for new pages');
 same(true, in_array('hint-lines', array_column(Lint::check('old_size > 0 & added_lines rlike "^\{\{a"'), 'key'), true), 'line tip for other edits');
+// a fix on some edits
+$edit = static fn ($lines, $space = 0) => ['id' => 1, 'title' => 'A', 'user' => 'B', 'summary' => '', 'time' => '', 'size' => 1, 'undone' => false, 'url' => '', 'vars' => ['added_lines' => $lines, 'page_namespace' => $space]];
+$tried = Tester::fix('page_namespace == 0 & added_lines rlike "^\*"', 'page_namespace == 0 & added_lines rlike "(?m)^\*"', [$edit(['* a']), $edit(['b', '* a']), $edit(['b', '* a'], 2), $edit(['b'])]);
+same([4, [1, 2], 1, 0, 1], [$tried['tested'], $tried['whole'], count($tried['new']), count($tried['lost']), count($tried['only'])], 'edits a fix changes');
+same([[1, 3]], array_column($tried['checks'], 'counts'), 'only the changed check is counted');
+$tried = Tester::fix('p := "^\*"; added_lines rlike p', 'p := "(?m)^\*"; added_lines rlike p', [$edit(['b', '* a'])]);
+same([[0, 1]], array_column($tried['checks'], 'counts'), 'a changed pattern in a variable');
+$tried = Tester::fix('page_namespace == 2 | page_namespace == 3 & added_lines rlike "a"', '(page_namespace == 2 | page_namespace == 3) & added_lines rlike "a"', [$edit(['a'], 2)]);
+same([[1, 1], []], [$tried['whole'], $tried['new']], 'brackets change nothing');
 // a tip about a pattern in a variable is where the pattern is written
 $marked = static fn ($code, $key) => array_values(array_map(static fn ($problem) => [$problem['line'], mb_substr(explode("\n", $code)[$problem['line'] - 1], $problem['column'] - 1, $problem['length'])], array_filter(Lint::check($code), static fn ($problem) => $problem['key'] === $key)));
 same([[2, '.com']], $marked("/* links */\nsites := \"a|b.com\";\nadded_lines rlike sites", 'hint-regex-dot'), 'dot in a variable');

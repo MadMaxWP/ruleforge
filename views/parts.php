@@ -212,3 +212,38 @@ function words(string $code): void
     echo '<p>' . e($words['head']) . '</p>';
     lines($words['lines']);
 }
+
+/** the text a check found, with a bit around it */
+function found(array $rows, bool $label = true): void
+{
+    foreach ($rows as [$before, $match, $after]) {
+        echo '<small class="found">' . ($label ? '<span class="text-muted">' . I18n::h('test-found') . '</span> ' : '') . '<bdi>' . e($before) . '<mark>' . e($match) . '</mark>' . e($after) . '</bdi></small>';
+    }
+}
+
+/** a list of tested edits. @param bool $open a button that shows every check, only on the test page */
+function matches(array $rows, bool $open = true): void
+{
+    echo '<ul class="list-group">';
+    foreach ($rows as $edit) { ?>
+        <li class="list-group-item">
+<?php if ($open) : ?>
+            <button type="submit" form="test" name="open" value="<?= isset($edit['log']) ? 'log' : 'edit' ?>:<?= $edit['id'] ?>" class="btn btn-default btn-xs pull-right"><?= I18n::h('test-open') ?></button>
+<?php endif ?>
+            <a href="<?= e($edit['url']) ?>"><?= e($edit['title']) ?></a>
+            <span class="<?= $edit['size'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $edit['size'] > 0 ? '+' : '' ?><?= number_format($edit['size']) ?></span>
+<?php if ($edit['new']) : ?>
+            <span class="label label-info"><?= I18n::h('test-now') ?></span>
+<?php endif ?>
+<?php if ($edit['undone']) : ?>
+            <span class="label label-default"><?= I18n::h('undone') ?></span>
+<?php endif ?>
+            <br><small class="text-muted"><bdi><?= e($edit['user']) ?></bdi> &middot; <bdi><?= e(mb_strimwidth($edit['summary'], 0, 140, '…')) ?></bdi></small>
+<?php found($edit['found']) ?>
+<?php if ($edit['stopped'] !== null) : ?>
+            <br><small><span class="text-muted"><?= I18n::h('test-stopped') ?></span> <code dir="ltr"><?= e(mb_strimwidth($edit['stopped'], 0, 200, '…')) ?></code></small>
+<?php endif ?>
+        </li>
+<?php }
+    echo '</ul>';
+}

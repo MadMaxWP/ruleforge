@@ -64,7 +64,12 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
 <?php endif ?>
                 </div>
 <?php if ($problem['fix']) : ?>
-                <button type="submit" class="btn btn-default btn-sm" name="do" value="fix-<?= $i ?>"><?= I18n::h($problem['fix']['safe'] ? 'check-fix' : 'check-fix-changes') ?></button>
+                <div class="fixes">
+                    <button type="submit" class="btn btn-default btn-sm" name="do" value="fix-<?= $i ?>"><?= I18n::h($problem['fix']['safe'] ? 'check-fix' : 'check-fix-changes') ?></button>
+<?php if (!$problem['fix']['safe'] && $readable) : ?>
+                    <button type="submit" class="btn btn-default btn-sm" formaction="try.php" name="try" value="<?= $i ?>"><?= I18n::h('try-button') ?></button>
+<?php endif ?>
+                </div>
 <?php endif ?>
             </li>
 <?php endforeach ?>

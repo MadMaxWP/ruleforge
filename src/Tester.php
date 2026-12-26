@@ -352,6 +352,63 @@ class Tester
         return $result;
     }
 
+    /**
+     * what a fix changes on real edits
+     * @param array[] $edits from Wiki::recent() or Wiki::hits()
+     */
+    public static function fix(string $before, string $after, array $edits): array
+    {
+        $filters = [new Filter($before), new Filter($after)];
+        $start = microtime(true);
+        $result = ['tested' => 0, 'whole' => [0, 0], 'new' => [], 'lost' => [], 'checks' => [], 'only' => [], 'missing' => []];
+        foreach ($edits as $edit) {
+            if (microtime(true) > $start + 20) {
+                break;
+            }
+            $matched = $parts = [];
+            try {
+                foreach ($filters as $side => $filter) {
+                    $evaluator = new Evaluator($edit['vars'], 1.0);
+                    $matched[$side] = $evaluator->matches($filter->root);
+                    $parts[$side] = $filter->condition() ? self::leaves(self::parts($filter, $filter->condition(), $evaluator, clone $evaluator)) : [];
+                    $result['missing'] += $evaluator->missing;
+                }
+            } catch (SyntaxError) {
+                continue;
+            }
+            $result['tested']++;
+            $result['whole'][0] += (int)$matched[0];
+            $result['whole'][1] += (int)$matched[1];
+            $row = array_diff_key($edit, ['vars' => 0]) + ['new' => false, 'found' => [], 'stopped' => null];
+            $changed = false;
+            // with brackets in other places the checks can't be put side by side
+            foreach (count($parts[0]) === count($parts[1]) ? $parts[0] : [] as $i => $old) {
+                $new = $parts[1][$i];
+                $result['checks'][$i] ??= ['before' => $old['code'], 'after' => $new['code'], 'counts' => [0, 0], 'changed' => $old['code'] !== $new['code']];
+                $result['checks'][$i]['counts'][0] += (int)$old['result'];
+                $result['checks'][$i]['counts'][1] += (int)$new['result'];
+                if ($old['result'] !== null && $new['result'] !== null && $old['result'] !== $new['result']) {
+                    $result['checks'][$i]['changed'] = $changed = true;
+                    $row['found'] = $row['found'] ?: ($new['result'] ? $new : $old)['found'];
+                }
+            }
+            if ($matched[0] !== $matched[1]) {
+                $result[$matched[1] ? 'new' : 'lost'][] = $row;
+            } elseif ($changed) {
+                $result['only'][] = $row;
+            }
+        }
+        $result['checks'] = array_values(array_filter($result['checks'], static fn ($check) => $check['changed']));
+        $result['missing'] = array_keys($result['missing']);
+        return $result;
+    }
+
+    /** the single checks, without the groups around them */
+    private static function leaves(array $parts): array
+    {
+        return array_merge(...array_map(static fn ($part) => $part['join'] ? self::leaves($part['items']) : [$part], $parts));
+    }
+
     /** counts how often every check was true */
     private static function add(array &$rates, array $parts): void
     {

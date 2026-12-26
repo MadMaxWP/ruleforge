@@ -119,6 +119,7 @@ mark { padding: 0 1px; }
 
 .problem { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 5px; }
 .problem > div { flex: 1 1 250px; }
+.problem > .fixes { flex: 0 1 auto; }
 .problem p { margin: 5px 0 0; }
 .problems li { margin-top: 5px; }
 .versions { max-height: 400px; overflow-y: auto; }

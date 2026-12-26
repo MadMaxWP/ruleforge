@@ -104,6 +104,7 @@ page_namespace == 0 &amp;
 
 <h2 id="debug">Finding out why</h2>
 <p><a href="test.php">Test</a> shows what each check said, the values it looked at and the text it found. Checks after the first false one are not needed on a wiki. They are worked out here anyway, so you see everything that has to change.</p>
+<p>"Try on real edits" in <a href="check.php">Check</a> runs a filter with and without a fix on real edits of a wiki and lists the ones where the answer is different.</p>
 <div class="table-responsive">
 <table class="table table-bordered">
     <thead><tr><th>You have</th><th>Test on</th></tr></thead>

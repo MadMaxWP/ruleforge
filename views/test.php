@@ -8,18 +8,12 @@ require_once __DIR__ . '/parts.php';
 
 $spaces = Builder::subjects()['page']['page_namespace']['values'];
 
-$found = static function (array $rows, bool $label = true): void {
-    foreach ($rows as [$before, $match, $after]) {
-        echo '<small class="found">' . ($label ? '<span class="text-muted">' . I18n::h('test-found') . '</span> ' : '') . '<bdi>' . e($before) . '<mark>' . e($match) . '</mark>' . e($after) . '</bdi></small>';
-    }
-};
-
 $group = static fn (array $part) => $part['join'] === '&'
     ? I18n::h($part['not'] ? 'explain-group-not-all' : 'explain-group-all')
     : I18n::h($part['not'] ? 'explain-group-not-any' : 'explain-group-any');
 
 // one row for every check, the ones inside a group are moved in
-$checks = function (array $parts, int $depth = 0) use (&$checks, $found, $group): void {
+$checks = function (array $parts, int $depth = 0) use (&$checks, $group): void {
     $reached = true;
     foreach ($parts as $part) {
         if ($depth === 0 && $reached && !$part['needed']) {
@@ -36,7 +30,7 @@ $checks = function (array $parts, int $depth = 0) use (&$checks, $found, $group)
         }
         echo '<td><code dir="ltr">' . e($part['code']) . '</code></td><td>';
         if ($part['found']) {
-            $found($part['found'], false);
+            found($part['found'], false);
         } else {
             foreach ($part['values'] as [$name, $value]) {
                 echo '<small class="found"><bdi>' . ($name === null ? '' : '<span class="text-muted">' . e($name) . ' =</span> ') . ($value === '' ? '<em>' . I18n::h('test-empty') . '</em>' : e($value)) . '</bdi></small>';
@@ -59,29 +53,6 @@ $rates = function (array $parts) use (&$rates, $group): void {
         }
         echo "</li>\n";
     }
-    echo '</ul>';
-};
-
-$edits = static function (array $rows) use ($found): void {
-    echo '<ul class="list-group">';
-    foreach ($rows as $edit) { ?>
-        <li class="list-group-item">
-            <button type="submit" form="test" name="open" value="<?= isset($edit['log']) ? 'log' : 'edit' ?>:<?= $edit['id'] ?>" class="btn btn-default btn-xs pull-right"><?= I18n::h('test-open') ?></button>
-            <a href="<?= e($edit['url']) ?>"><?= e($edit['title']) ?></a>
-            <span class="<?= $edit['size'] < 0 ? 'text-danger' : 'text-success' ?>"><?= $edit['size'] > 0 ? '+' : '' ?><?= number_format($edit['size']) ?></span>
-<?php if ($edit['new']) : ?>
-            <span class="label label-info"><?= I18n::h('test-now') ?></span>
-<?php endif ?>
-<?php if ($edit['undone']) : ?>
-            <span class="label label-default"><?= I18n::h('undone') ?></span>
-<?php endif ?>
-            <br><small class="text-muted"><bdi><?= e($edit['user']) ?></bdi> &middot; <bdi><?= e(mb_strimwidth($edit['summary'], 0, 140, '…')) ?></bdi></small>
-<?php $found($edit['found']) ?>
-<?php if ($edit['stopped'] !== null) : ?>
-            <br><small><span class="text-muted"><?= I18n::h('test-stopped') ?></span> <code dir="ltr"><?= e(mb_strimwidth($edit['stopped'], 0, 200, '…')) ?></code></small>
-<?php endif ?>
-        </li>
-<?php }
     echo '</ul>';
 };
 ?>
@@ -294,17 +265,17 @@ $edits = static function (array $rows) use ($found): void {
         . ($experienced ? ' ' . I18n::h('test-experienced', $experienced) : '')) : (!$many['errors'] && alert('info', I18n::h('test-none')));
     $many['errors'] && alert('danger', I18n::h('test-errors', $many['errors'], $many['error']));
 ?>
-<?php $matched && $edits($matched) ?>
+<?php $matched && matches($matched) ?>
 <?php if ($many['lost']) : ?>
     <h2><?= I18n::h('test-lost', count($many['lost'])) ?></h2>
-<?php $edits($many['lost']) ?>
+<?php matches($many['lost']) ?>
 <?php elseif ($many['compared'] && $matched) : ?>
     <p><?= I18n::h('test-lost-none') ?></p>
 <?php endif ?>
 <?php if ($many['missed']) : ?>
     <details>
         <summary><?= I18n::h('test-missed', count($many['missed'])) ?></summary>
-<?php $edits($many['missed']) ?>
+<?php matches($many['missed']) ?>
     </details>
 <?php endif ?>
 <?php if ($many['rates']) : ?>
