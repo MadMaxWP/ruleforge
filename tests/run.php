@@ -387,8 +387,10 @@ foreach (require __DIR__ . '/tips.php' as $key => $rules) {
 $marked = static fn ($code, $key) => array_values(array_map(static fn ($problem) => [$problem['line'], mb_substr(explode("\n", $code)[$problem['line'] - 1], $problem['column'] - 1, $problem['length'])], array_filter(Lint::check($code), static fn ($problem) => $problem['key'] === $key)));
 same([[2, '.com']], $marked("/* links */\nsites := \"a|b.com\";\nadded_lines rlike sites", 'hint-regex-dot'), 'dot in a variable');
 same([[2, '{,3}']], $marked("x := \"a\" +\n\"b{,3}c\";\nadded_lines rlike x", 'hint-regex-upto'), 'repeat in a second line');
-same([[1, '"^a"']], $marked("x := \"^a\";\nadded_lines rlike x", 'hint-lines'), 'start of a line in a variable');
+same([[1, '^']], $marked("x := \"^a\";\nadded_lines rlike x", 'hint-lines'), 'start of a line in a variable');
 same([[1, 'user_age == 0']], $marked('"😀" in summary & user_age == 0', 'warning-ip-name') ?: $marked('"😀" in summary & user_age == 0', 'warning-logged-out'), 'length after an emoji');
+same([[2, '{0,80']], $marked("x := \"a.{0,80}b|\" +\n\"c.{0,80)?d\";\nadded_lines rlike x", 'warning-regex-braces'), 'the broken repeat and not a fine one before it');
+same([[1, '^']], $marked("a := \"^b\"; c := \"d|\" +\na;\nadded_lines rlike c", 'hint-lines'), 'start of a line in the second variable');
 // no line may get lost in the two columns
 foreach ([[['a b', 'c d', 'e'], ['c d x', 'f', 'g', 'e e']], [array_map(strval(...), range(1, 150)), array_map(strval(...), range(100, 260))]] as [$old, $new]) {
     $pairs = Diff::pairs($old, $new);

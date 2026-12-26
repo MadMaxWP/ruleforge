@@ -72,7 +72,12 @@ class Lint
             $lint->regex($node);
         }
         foreach (Traps::find($lint->filter) as [$level, $key, $params, $node, $edits, $safe]) {
-            $place = in_array($key, ['hint-regex-upto', 'warning-regex-braces'], true) ? $lint->spot($node, '/' . preg_quote($params[0], '/') . '/') : [$node->start, $node->end];
+            $place = match ($key) {
+                // {0,80 without the }, not the {0,80} before it
+                'hint-regex-upto', 'warning-regex-braces' => $lint->spot($node, '/(?<!\\\\)' . preg_quote($params[0], '/') . '(?![\d,}])/'),
+                'hint-lines' => $lint->spot($node, '/(?<![^|("\'])\^|\$(?![^|)"\'])/'),
+                default => [$node->start, $node->end],
+            };
             $lint->add($level, $key, $params, ...$place, edits: $edits, safe: $safe);
         }
         $lint->repeated();

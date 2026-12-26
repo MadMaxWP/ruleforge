@@ -587,6 +587,14 @@ class Traps
         // (^|[^=]) and (\s|$) also find a line break, so every line is fine there
         $other = '(?:\[\^[^\]]*\]|\[[^\]]*\\\\[sW][^\]]*\]|\\\\[sW][*+?]?)';
         $left = preg_replace(["/\\((?:\\?[:=])?(?:[\^$]\\|$other|$other\\|[\^$])\\)/u", '/\^(?:\\\\s[*+?]?)*\\\\?#(?:\\\\s[*+?]?)*(?=\(|\p{L})/u'], '', $regex);
+        // (?:\b|\W|^) finds a new line too, so its ^ is not needed
+        $classes = preg_replace_callback('/\[(\^?)((?:\\\\.|[^\]])*)\]/su', static fn ($m) => $m[1] !== '' && !str_contains($m[2], '\n') && !str_contains($m[2], '\s') || preg_match('/\\\\[sWn]/', $m[2]) && $m[1] === '' ? '\W' : 'x', $left);
+        $left = preg_replace_callback('/(?<!\\\\)\(((?:\\\\.|[^()\\\\])*)\)/su', static function ($m) {
+            $choices = explode('|', $m[1]);
+            return array_intersect(['^', '?:^', '$', '?:$'], $choices) && preg_grep('/^(?:\?:)?\\\\[bsW]$/', $choices) ? '' : $m[0];
+        }, $classes);
+        // someone who writes (^|\n) in the same filter knows the difference
+        $lines = $lines || preg_match('/\((?:\?:)?(?:\^\|\\\\n|\\\\n\|\^)/', $this->filter->code);
         $lines = $lines || !preg_match('/\^|\$/', preg_replace('/\[\^?(?:\\\\.|[^\]])*\]|\\\\./su', '', $left));
         if ($list && !$lines && !self::whole($plain) && (str_starts_with($plain, '^') || preg_match('/\$$|[|(]\^|\$[|)]/', $plain)) && !preg_match('/\\\\[nR]|\n/', $regex)) {
             $this->add('hint', 'hint-lines', [$text->name()], $this->filter->origin($part), $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
