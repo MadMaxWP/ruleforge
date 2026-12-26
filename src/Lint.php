@@ -75,6 +75,8 @@ class Lint
             $place = match ($key) {
                 // {0,80 without the }, not the {0,80} before it
                 'hint-regex-upto', 'warning-regex-braces' => $lint->spot($node, '/(?<!\\\\)' . preg_quote($params[0], '/') . '(?![\d,}])/'),
+                'warning-edge-inside', 'warning-edge-sign' => $lint->spot($node, '/' . preg_quote($params[0], '/') . '(?:\\\\b)?/u'),
+                'warning-anchor-inside' => $lint->spot($node, '/(?<=[\p{L}\p{N}])\^|(?<=\\\\[^\w\s])\^|(?<!\\\\)\$(?=[\p{L}\p{N}]|\\\\[^\w\s])/u'),
                 'hint-lines' => $lint->spot($node, '/(?<![^|("\'])\^|\$(?![^|)"\'])/'),
                 default => [$node->start, $node->end],
             };

@@ -36,6 +36,7 @@ class Traps
             $traps->always($node);
             $traps->position($node);
             $traps->fixed($node);
+            $traps->plain($node);
         }
         foreach ($filter->chains() as $node) {
             $traps->lonely($node);
@@ -223,6 +224,9 @@ class Traps
         };
         foreach ($words as $word) {
             $name = $word->isString() ? $word->value() : '';
+            if ($name === '*' && $node->op !== 'contains_any') {
+                $this->add('warning', 'warning-everyone', [], $node);
+            }
             if (in_array(strtolower($name), ['admin', 'admins', 'administrator', 'administrators'], true)) {
                 $this->add('warning', 'warning-admin', [$name], $word, [[$word->start, $word->end, '"sysop"']]);
             } elseif ($name !== strtolower($name)) {
@@ -420,6 +424,51 @@ class Traps
         }
     }
 
+    /** a pattern where only plain text is looked for, "(a|b)" in summary */
+    private function plain(Node $node): void
+    {
+        $call = $node->type === 'call' && in_array($node->op, ['contains_any', 'contains_all', 'count'], true);
+        if (!$call && ($node->type !== 'keyword' || !in_array($node->op, ['in', 'contains'], true))) {
+            return;
+        }
+        [$left, $right] = $node->children + [null, null];
+        $words = match (true) {
+            $node->op === 'count' => $right ? [$left] : [],
+            $call => array_slice($node->children, 1),
+            default => [$node->op === 'in' ? $left : $right],
+        };
+        foreach ($words as $word) {
+            $value = $word->isString() ? $word->value() : '';
+            // [[File:A (b|c)]] is wikitext
+            $links = preg_replace('/\[\[[^\]]*\]\]/', '', $value);
+            if (preg_match('/\((?:\?:)?[^()\[\]{}]+\|[^()\[\]{}]*\)|\\\\[bdws]|\\\\[.()\[{]|\.[*+]|\[[a-z]-[a-z]\]/iu', $links) && Regex::problem($value) === null) {
+                $text = $node->op === 'in' ? $right : $left;
+                $edit = $call ? null : [[$node->innerStart, $node->innerEnd, $this->alone($node, $this->text($text) . ' rlike ' . $this->text($word))]];
+                $this->add('warning', 'warning-pattern-as-text', [$node->op], $word, $edit);
+            }
+        }
+    }
+
+    /** signs that never fit where they are */
+    private function misplaced(string $regex, Node $part): void
+    {
+        $free = preg_replace('/\[\^?\]?(?:\\\\.|\[:\w+:\]|[^\]\\\\])*\]/su', '[]', $regex);
+        if (preg_match('/\(\?[a-z]*x|\(\*|\(\?\(/', $free)) {
+            return;
+        }
+        // \blol\b\bLol\b without the | in between
+        if (preg_match('/(?<!\\\\)[\p{L}\p{N}_](?:\\\\b)+[\p{L}\p{N}_]/u', $free, $m)) {
+            $this->add('warning', 'warning-edge-inside', [$m[0]], $part);
+        }
+        // \bstop!\b
+        if (preg_match('/\\\\b[\p{L}\p{N} ]+((?<!\\\\)[!,;:]|\\\\[.?!])\\\\b(?=$|[|)])/u', $free, $m)) {
+            $this->add('warning', 'warning-edge-sign', [$m[1]], $part);
+        }
+        if (preg_match('/(?:(?<!\\\\)[\p{L}\p{N}]|\\\\[^\w\s])(\^)|(?<!\\\\)(\$)(?:[\p{L}\p{N}]|\\\\[^\w\s])/u', $free, $m)) {
+            $this->add('warning', 'warning-anchor-inside', [end($m)], $part);
+        }
+    }
+
     /** lines and checks that change nothing */
     private function useless(Node $node): void
     {
@@ -581,6 +630,7 @@ class Traps
             }
             $this->add('warning', 'warning-regex-edge', [], $this->filter->origin($part), $part->isString() && $edits ? $edits : null);
         }
+        $this->misplaced($regex, $this->filter->origin($part));
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
         // a redirect like ^#redirect only works at the very start, so ^ is right there
         $lines = preg_match('/\(\?[a-z]*m/', $regex) || str_contains($regex, '\A');

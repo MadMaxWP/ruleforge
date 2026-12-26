@@ -114,6 +114,11 @@ class Optimizer
         if (!$pattern || str_contains($pattern->source($this->filter->code), 'rescape')) {
             return false;
         }
+        // a broken one stops the filter where it stands
+        $regex = $this->filter->constant($pattern)?->string();
+        if ($regex !== null && Regex::problem($regex) !== null) {
+            return true;
+        }
         return $this->filter->variables($pattern) !== [];
     }
 
@@ -124,6 +129,12 @@ class Optimizer
             return;
         }
         if ($node->type === 'logic') {
+            // a | b & c without brackets is hard enough to read, that has to be cleared up first
+            foreach ($node->children as $part) {
+                if ($part->type === 'logic' && $part->op !== $node->op && !$part->brackets) {
+                    return;
+                }
+            }
             foreach ($node->op === '^' ? $node->children : $node->chain() as $part) {
                 yield from $this->groups($part);
             }
@@ -236,7 +247,25 @@ class Optimizer
         // whole steps, so parts that are about the same stay where they were
         $rank = round(log($this->price($node) / max($ends, 0.01)) * 2);
         // the ones that ask the database or parse the page always wait for the others
-        return $this->filter->cost($node) >= Catalog::HEAVY ? $rank + 100 : $rank;
+        if ($this->filter->cost($node) >= Catalog::HEAVY) {
+            return $rank + 100;
+        }
+        return $this->whole($node) ? $rank + 50 : $rank;
+    }
+
+    /** a pattern over the whole page is one condition too, but takes longer */
+    private function whole(Node $node): bool
+    {
+        foreach ($node->walk() as $part) {
+            if (in_array($part->op, ['rlike', 'irlike', 'regex', 'rcount', 'ircount', 'get_matches', 'str_replace_regexp', 'ccnorm', 'norm'], true)) {
+                foreach (array_keys($this->filter->variables($part)) as $name) {
+                    if (preg_match('/_(?:wikitext|html|text|pst)$/', Catalog::deprecated()[$name] ?? $name)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** the price of a part, with the pieces of a group that are not reached left out */

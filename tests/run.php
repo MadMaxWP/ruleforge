@@ -198,6 +198,11 @@ foreach ([
     same($code, Optimizer::run($code)['code'], 'order that is good already');
 }
 same('!("a" in removed_lines) & !(user_name in page_recent_contributors)', Optimizer::run('!(user_name in page_recent_contributors) & !("a" in removed_lines)')['code'], 'heavy goes last');
+same('page_namespace == 0 & new_wikitext rlike "a+b"', Optimizer::run('page_namespace == 0 & new_wikitext rlike "a+b"')['code'], 'a pattern over the page waits');
+$unclear = 'summary contains "a" | user_editcount < 5 & "x" in user_name';
+same($unclear, Optimizer::run($unclear)['code'], 'unclear logic stays as it is');
+$broken = 'added_lines rlike "\\mw" & action == "move"';
+same($broken, Optimizer::run($broken)['code'], 'a broken pattern stays where it is');
 same('page_namespace == 3 & added_lines rlike rescape(page_title)', Optimizer::run('added_lines rlike rescape(page_title) & page_namespace == 3')['code'], 'escaped title');
 $long = '!(contains_any(added_lines, "' . implode('", "', range(1000, 1030)) . '"))';
 same(Formatter::run($long), Formatter::run(Formatter::run($long)), 'tidy twice');
