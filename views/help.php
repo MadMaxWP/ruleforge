@@ -7,6 +7,7 @@
     <li><a href="#how">How a filter works</a></li>
     <li><a href="#checks">Writing a check</a></li>
     <li><a href="#patterns">Patterns</a></li>
+    <li><a href="#tips">Errors, warnings and tips</a></li>
     <li><a href="#conditions">Conditions</a></li>
     <li><a href="#debug">Finding out why</a></li>
     <li><a href="#save">Putting a filter on a wiki</a></li>
@@ -84,6 +85,19 @@ page_namespace == 0 &amp;
 </div>
 <p><code>\b</code> does not work well with Hindi and other scripts that have vowel signs. "Whole words only" in <a href="make.php">Make</a> does.</p>
 
+<h2 id="tips">Errors, warnings and tips</h2>
+<div class="table-responsive">
+<table class="table table-bordered">
+    <thead><tr><th><a href="check.php">Check</a> says</th><th>Meaning</th></tr></thead>
+    <tbody>
+        <tr><td><span class="label label-danger">Error</span></td><td>The wiki will not save or run this.</td></tr>
+        <tr><td><span class="label label-warning">Warning</span></td><td>It can be saved, but most likely it doesn't do what it looks like.</td></tr>
+        <tr><td><span class="label label-info">Tip</span></td><td>It works, but could be clearer, lighter or find more.</td></tr>
+    </tbody>
+</table>
+</div>
+<p>The tool can't know what a filter is meant to catch, so you decide which tips fit. Test the filter before you change it on a wiki.</p>
+
 <h2 id="conditions">Conditions</h2>
 <p>All filters of a wiki share one limit of conditions for each edit. Nearly every comparison and function uses one. Over the limit, the edit gets a tag and filters that are left may not run.</p>
 <p>A filter stops at the first check joined with <code>&amp;</code> that is false. So put light checks that are rarely true first, like <code>action</code>, namespace and user groups, and patterns last. "Lighter version" in <a href="check.php">Check</a> does this for you and keeps what the filter matches.</p>
@@ -131,5 +145,6 @@ page_namespace == 0 &amp;
     <li>Save to a wiki. Copy the rules or the import text.</li>
     <li>Know everything a wiki knows. Except for log entries, Test works out links, signatures and diffs itself, so they can differ a little. It says when something is missing.</li>
 </ul>
-<p>What you paste is not stored. The full list of what filters can do is on <a href="https://www.mediawiki.org/wiki/Extension:AbuseFilter/Rules_format">mediawiki.org</a>.</p>
+<p>What you paste is not saved or written to the tool's logs.</p>
+<p>The full list of what filters can do is on <a href="https://www.mediawiki.org/wiki/Extension:AbuseFilter/Rules_format">mediawiki.org</a>.</p>
 </div>

@@ -4,7 +4,13 @@ Make, check and test MediaWiki abuse filters.
 
 https://ruleforge.toolforge.org/
 
-It can also scan the public filters of a wiki, compare two filters and build regex patterns. Private filters can't be loaded, and pasted rules are not stored.
+It can also scan the public filters of a wiki, compare two filters and build regex patterns. Private filters can't be loaded.
+
+Test a filter before you change it on a wiki.
+
+## Privacy
+
+What you paste is only used to answer that request. The tool doesn't save it or write it to its logs. Your browser keeps the language and the light or dark theme.
 
 ## Development
 
@@ -22,7 +28,7 @@ Pushing to `main` deploys to Toolforge. The repo needs the secret `TOOLS_DEPLOY_
 
 ## API
 
-Send `action` to `/api.php` with `rules`, or with `wiki` and `id`.
+Send `action` to `/api.php` with `rules`, or with `wiki` and `id`. Use POST for `rules`, because addresses can end up in the server log.
 
 | Action | Returns |
 | --- | --- |

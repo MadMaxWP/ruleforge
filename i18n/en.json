@@ -70,6 +70,7 @@
 	"source-clear": "Clear",
 	"source-history": "History",
 	"check-good": "No problems found.",
+	"check-note": "Test the filter before you change it on a wiki.",
 	"check-count": "{{PLURAL:$1|1 thing|$1 things}} to look at",
 	"check-fix-all": "Fix all",
 	"check-fix-note": "Fixes only what can be changed without changing what the filter matches.",

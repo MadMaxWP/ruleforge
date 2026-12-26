@@ -7,6 +7,8 @@ use Ruleforge\I18n;
 mb_internal_encoding('UTF-8');
 ini_set('memory_limit', '384M');
 set_time_limit(60);
+// a crash goes to the log without the text someone pasted
+ini_set('zend.exception_ignore_args', '1');
 
 header("Content-Security-Policy: default-src 'none'; script-src 'self' https://tools-static.wmflabs.org; style-src 'self' https://tools-static.wmflabs.org; font-src https://tools-static.wmflabs.org; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 header('X-Content-Type-Options: nosniff');

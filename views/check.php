@@ -69,6 +69,9 @@ $levels = ['error' => 'danger', 'warning' => 'warning', 'hint' => 'info'];
             </li>
 <?php endforeach ?>
         </ul>
+<?php if (array_filter($problems, static fn ($problem) => $problem['level'] !== 'error')) : ?>
+        <div class="panel-body text-muted"><?= I18n::h('check-note') ?></div>
+<?php endif ?>
 <?php if (count(array_filter($problems, static fn ($problem) => $problem['fix'] && $problem['fix']['safe'])) > 1) : ?>
         <div class="panel-footer">
             <button type="submit" class="btn btn-primary" name="do" value="all"><?= I18n::h('check-fix-all') ?></button>
