@@ -409,7 +409,7 @@ class Traps
             foreach ($m[0] as [$sign, $at]) {
                 $edits[] = [$part->innerStart + $at, $part->innerStart + $at + 2, $edge];
             }
-            $this->add('warning', 'warning-regex-edge', [], $part, $part->isString() && $edits ? $edits : null);
+            $this->add('warning', 'warning-regex-edge', [], $this->filter->origin($part), $part->isString() && $edits ? $edits : null);
         }
         $list = $text->isVar() && preg_match('/_lines(?:_pst)?$/', $text->name());
         // a redirect like ^#redirect only works at the very start, so ^ is right there
@@ -419,7 +419,7 @@ class Traps
         $left = preg_replace(["/\\((?:\\?[:=])?(?:[\^$]\\|$other|$other\\|[\^$])\\)/u", '/\^(?:\\\\s[*+?]?)*\\\\?#(?:\\\\s[*+?]?)*(?=\(|\p{L})/u'], '', $regex);
         $lines = $lines || !preg_match('/\^|\$/', preg_replace('/\[\^?(?:\\\\.|[^\]])*\]|\\\\./su', '', $left));
         if ($list && !$lines && !self::whole($plain) && (str_starts_with($plain, '^') || preg_match('/\$$|[|(]\^|\$[|)]/', $plain)) && !preg_match('/\\\\[nR]|\n/', $regex)) {
-            $this->add('hint', 'hint-lines', [$text->name()], $part, $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
+            $this->add('hint', 'hint-lines', [$text->name()], $this->filter->origin($part), $part->isString() ? [[$part->innerStart + 1, $part->innerStart + 1, '(?m)']] : null);
         }
         $this->diff($node, $regex);
     }

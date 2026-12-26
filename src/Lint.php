@@ -72,7 +72,8 @@ class Lint
             $lint->regex($node);
         }
         foreach (Traps::find($lint->filter) as [$level, $key, $params, $node, $edits, $safe]) {
-            $lint->add($level, $key, $params, $node->start, $node->end, $edits, $safe);
+            $place = in_array($key, ['hint-regex-upto', 'warning-regex-braces'], true) ? $lint->spot($node, '/' . preg_quote($params[0], '/') . '/') : [$node->start, $node->end];
+            $lint->add($level, $key, $params, ...$place, edits: $edits, safe: $safe);
         }
         $lint->repeated();
         $lint->zeros();
@@ -144,6 +145,7 @@ class Lint
             'text' => I18n::t($key, ...array_map(strval(...), $params)),
             'line' => $line,
             'column' => mb_strlen($newline === false ? $before : substr($before, $newline + 1)) + 1,
+            'length' => mb_strlen(substr($this->code, $start, $end - $start)),
             'start' => $start,
             'end' => $end,
             'fix' => $edits ? ['safe' => $safe, 'edits' => $edits] : null,
@@ -156,6 +158,23 @@ class Lint
         $problems = array_values($this->problems);
         usort($problems, static fn ($a, $b) => [self::LEVELS[$a['level']], $a['start']] <=> [self::LEVELS[$b['level']], $b['start']]);
         return $problems;
+    }
+
+    /**
+     * the place of a pattern, or of the piece in it that is meant
+     *
+     * @return array{int, int}
+     */
+    private function spot(Node $part, ?string $regex = null): array
+    {
+        $part = $this->filter->origin($part);
+        foreach ($regex === null ? [] : $part->walk() as $node) {
+            $node = $this->filter->origin($node);
+            if ($node->isString() && preg_match($regex, substr($this->code, $node->innerStart, $node->innerEnd - $node->innerStart), $m, PREG_OFFSET_CAPTURE)) {
+                return [$node->innerStart + $m[0][1], $node->innerStart + $m[0][1] + strlen($m[0][0])];
+            }
+        }
+        return [$part->start, $part->end];
     }
 
     private function text(Node $node): string
@@ -516,7 +535,7 @@ class Lint
                 $letters = preg_replace_callback('/\(([^()|]+)\|([^()|]+)\)/u', static fn ($m) => mb_strtolower($m[1]) === mb_strtolower($m[2]) ? '' : $m[0], $letters);
                 if (!str_contains($value, '(?i') && ($text->op === 'lcase' ? preg_match('/\p{Lu}/u', $letters) : preg_match('/\p{Ll}/u', $letters))) {
                     $edit = $word->isString() && Regex::plain($value) && $change($value) !== '' ? [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]] : null;
-                    $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], $word->start, $word->end, $edit, false);
+                    $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], ...$this->spot($word), edits: $edit, safe: false);
                 }
             } elseif ($change($value) !== $value && $change($value) !== '') {
                 $this->add('warning', 'warning-never-same', [$this->text($word), $text->op, $change($value)], $word->start, $word->end, [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]], false);
@@ -601,11 +620,12 @@ class Lint
         if ($regex === null) {
             return;
         }
-        $place = [$part->start, $part->end];
+        $place = $this->spot($part);
         $problem = Regex::problem($regex);
         if ($problem) {
-            if (str_contains($problem['message'], 'invalid in character class') && preg_match('/\[(?:\\\\.|[^\]\\\\])*?(\\\\[ABCGKRXzZ])/u', $regex, $m)) {
-                $this->add('error', 'error-regex-set', [$m[1]], ...$place);
+            $set = '/\[(?:\\\\.|[^\]\\\\])*?(\\\\[ABCGKRXzZ])/u';
+            if (str_contains($problem['message'], 'invalid in character class') && preg_match($set, $regex, $m)) {
+                $this->add('error', 'error-regex-set', [$m[1]], ...$this->spot($part, $set));
                 return;
             }
             $sign = match (true) {
@@ -625,8 +645,9 @@ class Lint
         if ($reader->slow($reader->parse($regex))) {
             $this->add('warning', 'warning-regex-slow', [], ...$place);
         }
-        if (preg_match('/(?<![\\\\\]*+?)])\.(?:com|org|net|info|ru|cn|io|co|xyz|in|top|site)\b/', $regex)) {
-            $this->add('hint', 'hint-regex-dot', [], ...$place);
+        $dot = '/(?<![\\\\\]*+?)])\.(?:com|org|net|info|ru|cn|io|co|xyz|in|top|site)\b/';
+        if (preg_match($dot, $regex)) {
+            $this->add('hint', 'hint-regex-dot', [], ...$this->spot($part, $dot));
         }
         if (preg_match('/^(?:\.\*\??)[^|]+$|^[^|]*[^|\\\\]\.\*\??$/', $regex) && $node->type === 'keyword') {
             $this->add('hint', 'hint-regex-around', [], ...$place);

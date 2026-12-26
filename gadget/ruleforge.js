@@ -54,22 +54,55 @@
 
 	let codeMirror = null;
 	mw.hook( 'ext.CodeMirror.ready' ).add( ( editor ) => {
-		codeMirror = editor;
+		if ( editor.textSelection && editor.view && editor.view.dom.closest( '#wpCodeMirrorFilterEditor' ) ) {
+			codeMirror = editor;
+		}
 	} );
 
-	function goTo( line, column ) {
-		const place = box.value.split( '\n' ).slice( 0, line - 1 ).join( '\n' ).length + ( line > 1 ? 1 : 0 ) + column - 1;
-		if ( box.offsetParent ) {
+	const opened = box.value.trim();
+	const isPlain = () => box.offsetParent !== null;
+	// the hidden box is a bit behind while someone types in codemirror
+	const current = () => codeMirror && !isPlain() ? codeMirror.textSelection.getContents() : box.value;
+
+	// how far down a place is, with the wrapped lines
+	function heightTo( place ) {
+		const copy = box.cloneNode();
+		const style = getComputedStyle( box );
+		copy.removeAttribute( 'id' );
+		copy.value = box.value.slice( 0, place );
+		Object.assign( copy.style, {
+			position: 'absolute', visibility: 'hidden', boxSizing: 'border-box', width: box.offsetWidth + 'px', height: '0', minHeight: '0',
+			font: style.font, padding: style.padding, border: style.border, whiteSpace: style.whiteSpace,
+			overflowY: box.scrollHeight > box.clientHeight ? 'scroll' : 'hidden'
+		} );
+		box.after( copy );
+		const height = copy.scrollHeight;
+		copy.remove();
+		return height;
+	}
+
+	function goTo( from, to ) {
+		let shown = box;
+		if ( isPlain() ) {
 			box.focus();
-			box.setSelectionRange( place, place );
+			box.setSelectionRange( from, to );
+			box.scrollTop = heightTo( from ) - box.clientHeight / 2;
+		} else if ( codeMirror ) {
+			// first only the start, a long piece would scroll to its end
+			codeMirror.textSelection.setSelection( { start: from } );
+			codeMirror.textSelection.scrollToCaretPosition();
+			codeMirror.textSelection.setSelection( { start: from, end: to } );
+			shown = codeMirror.view.dom;
 		} else if ( document.getElementById( 'wpAceFilterEditor' ) && window.ace ) {
 			const editor = window.ace.edit( 'wpAceFilterEditor' );
-			editor.gotoLine( line, column - 1 );
+			const text = editor.session.getDocument();
+			const start = text.indexToPosition( from );
+			editor.selection.setRange( { start, end: text.indexToPosition( to ) } );
+			editor.scrollToLine( start.row, true );
 			editor.focus();
-		} else if ( codeMirror && codeMirror.textSelection ) {
-			codeMirror.textSelection.setSelection( { start: place } );
-			codeMirror.textSelection.scrollToCaretPosition();
+			shown = editor.container;
 		}
+		shown.scrollIntoView( { block: 'nearest' } );
 	}
 
 	// a form without extra headers, so the browser doesn't ask first
@@ -80,19 +113,52 @@
 			.then( ( answer ) => answer.problems || null, () => null );
 	}
 
-	function list( problems ) {
+	// line and column of a tip as places in the text, the tool counts an emoji as one letter
+	function place( problem, rules ) {
+		const lines = rules.split( '\n' );
+		const before = lines.slice( 0, problem.line - 1 ).join( '\n' ) + ( problem.line > 1 ? '\n' : '' );
+		const from = before.length + Array.from( lines[ problem.line - 1 ] || '' ).slice( 0, problem.column - 1 ).join( '' ).length;
+		return { from, to: from + Array.from( rules.slice( from ) ).slice( 0, problem.length || 1 ).join( '' ).length };
+	}
+
+	// the tips move along when something above them changes
+	function move( places, before, after ) {
+		const most = Math.min( before.length, after.length );
+		let same = 0;
+		while ( same < most && before[ same ] === after[ same ] ) {
+			same++;
+		}
+		let end = 0;
+		while ( end < most - same && before[ before.length - 1 - end ] === after[ after.length - 1 - end ] ) {
+			end++;
+		}
+		const more = after.length - before.length;
+		places.forEach( ( spot ) => {
+			if ( spot.from >= before.length - end ) {
+				spot.from += more;
+				spot.to += more;
+			} else if ( spot.to > same ) {
+				spot.from = Math.min( spot.from, same );
+				spot.to = Math.max( spot.from, spot.to >= before.length - end ? spot.to + more : after.length - end );
+			}
+			spot.link.textContent = text.line.replace( '$1', after.slice( 0, spot.from ).split( '\n' ).length );
+		} );
+	}
+
+	function list( problems, places ) {
 		const items = make( 'ul' );
-		problems.forEach( ( problem ) => {
+		problems.forEach( ( problem, i ) => {
 			const item = make( 'li' );
 			const line = make( 'a', text.line.replace( '$1', problem.line ) );
 			line.href = '#';
 			line.addEventListener( 'click', ( event ) => {
 				event.preventDefault();
-				goTo( problem.line, problem.column );
+				goTo( places[ i ].from, places[ i ].to );
 			} );
+			places[ i ].link = line;
 			item.append( line, ': ' );
 			// `code` in the texts
-			problem.text.split( '`' ).forEach( ( part, i ) => item.append( i % 2 ? make( 'code', part ) : part ) );
+			problem.text.split( '`' ).forEach( ( part, j ) => item.append( j % 2 ? make( 'code', part ) : part ) );
 			items.append( item );
 		} );
 		return items;
@@ -112,8 +178,10 @@
 		results.id = 'ruleforge';
 		results.hidden = true;
 		// after a failed save the box doesn't have the saved rules
-		const before = saved && !document.querySelector( '#mw-content-text .cdx-message--error, #mw-content-text .errorbox' ) ? box.value.trim() : null;
+		const before = saved && !document.querySelector( '#mw-content-text .cdx-message--error, #mw-content-text .errorbox' ) ? opened : null;
 		let shown = null;
+		let places = [];
+		let checked = '';
 
 		const count = ( problems ) => button.setLabel( text.check + ( problems ? ' (' + mw.language.convertNumber( problems.length ) + ')' : '' ) );
 
@@ -131,19 +199,22 @@
 			results.hidden = false;
 		}
 
-		function showProblems( problems ) {
+		function showProblems( problems, rules ) {
 			count( problems );
+			checked = rules;
+			places = ( problems || [] ).map( ( problem ) => place( problem, rules ) );
 			if ( !problems ) {
 				show( 'error', text.failed );
 			} else if ( !problems.length ) {
 				show( 'success', text.good );
 			} else {
-				show( problems.some( ( problem ) => problem.level !== 'hint' ) ? 'warning' : 'notice', list( problems ) );
+				show( problems.some( ( problem ) => problem.level !== 'hint' ) ? 'warning' : 'notice', list( problems, places ) );
 			}
 		}
 
 		button.on( 'click', () => {
-			const rules = box.value.trim();
+			const whole = current();
+			const rules = whole.trim();
 			if ( !results.hidden && shown === rules ) {
 				results.hidden = true;
 				return;
@@ -152,20 +223,30 @@
 			if ( isPrivate() ) {
 				show( 'error', text.private );
 			} else if ( rules === before ) {
-				showProblems( saved );
+				showProblems( saved, whole );
 			} else if ( rules ) {
 				button.setDisabled( true );
-				ask( { rules: box.value } ).then( ( problems ) => {
+				ask( { rules: whole } ).then( ( problems ) => {
 					button.setDisabled( false );
-					showProblems( problems );
+					showProblems( problems, whole );
+					changed();
 				} );
 			}
 		} );
 
 		// the number is for the rules that were checked
-		const changed = () => count( null );
+		function changed() {
+			const now = current();
+			if ( now !== checked && places.length ) {
+				move( places, checked, now );
+				checked = now;
+			}
+			if ( now.trim() !== shown ) {
+				count( null );
+			}
+		}
 		box.addEventListener( 'input', changed );
-		mw.hook( 'ext.CodeMirror.input' ).add( changed );
+		mw.hook( 'ext.CodeMirror.input' ).add( () => codeMirror && changed() );
 
 		// next to the syntax check, or under the box where that isn't there
 		const syntax = document.getElementById( 'mw-abusefilter-syntaxcheck' );
@@ -173,6 +254,7 @@
 			syntax.after( button.$element[ 0 ] );
 			( document.getElementById( 'mw-abusefilter-syntaxresult' ) || syntax.parentNode ).after( results );
 		} else {
+			button.$element[ 0 ].style.marginTop = '8px';
 			box.after( button.$element[ 0 ], results );
 		}
 		if ( saved ) {

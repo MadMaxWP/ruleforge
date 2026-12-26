@@ -108,6 +108,19 @@ class Filter
         }
     }
 
+    /** where the text of a variable is written, a tip about a pattern belongs there */
+    public function origin(Node $node): Node
+    {
+        for ($i = 0; $i < 5 && $node->isVar(); $i++) {
+            $sets = $this->assigned[$node->name()] ?? [];
+            if (count($sets) !== 1 || $sets[0]->type !== 'assign') {
+                break;
+            }
+            $node = $sets[0]->children[0];
+        }
+        return $node;
+    }
+
     /** type of the value a piece gives, '' when it can't be told */
     public function type(Node $node): string
     {

@@ -352,6 +352,12 @@ same([[[false, 'a '], [true, '< 1']], [[false, 'a '], [true, '>= 2']]], Diff::wo
 same([[null, 0, false], [0, 1, true]], Diff::pairs(['user_age == 0 &'], ['action == "edit" &', 'user_age == 5 &']), 'like lines next to each other');
 same([[0, 0, true], [1, null, false]], Diff::pairs(['a b c', 'x'], ['a b d']), 'a removed line');
 same([[0, null, false]], Diff::pairs(['a'], []), 'only removed');
+// a tip about a pattern in a variable is where the pattern is written
+$marked = static fn ($code, $key) => array_values(array_map(static fn ($problem) => [$problem['line'], mb_substr(explode("\n", $code)[$problem['line'] - 1], $problem['column'] - 1, $problem['length'])], array_filter(Lint::check($code), static fn ($problem) => $problem['key'] === $key)));
+same([[2, '.com']], $marked("/* links */\nsites := \"a|b.com\";\nadded_lines rlike sites", 'hint-regex-dot'), 'dot in a variable');
+same([[2, '{,3}']], $marked("x := \"a\" +\n\"b{,3}c\";\nadded_lines rlike x", 'hint-regex-upto'), 'repeat in a second line');
+same([[1, '"^a"']], $marked("x := \"^a\";\nadded_lines rlike x", 'hint-lines'), 'start of a line in a variable');
+same([[1, 'user_age == 0']], $marked('"😀" in summary & user_age == 0', 'warning-ip-name') ?: $marked('"😀" in summary & user_age == 0', 'warning-logged-out'), 'length after an emoji');
 // no line may get lost in the two columns
 foreach ([[['a b', 'c d', 'e'], ['c d x', 'f', 'g', 'e e']], [array_map(strval(...), range(1, 150)), array_map(strval(...), range(100, 260))]] as [$old, $new]) {
     $pairs = Diff::pairs($old, $new);
