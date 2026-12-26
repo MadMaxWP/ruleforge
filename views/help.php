@@ -22,7 +22,7 @@
     <tbody>
         <tr><td>Make a filter without writing code</td><td><a href="examples.php">Examples</a>, then "Open in Make". Or start empty in <a href="make.php">Make</a>.</td></tr>
         <tr><td>Know what a filter does</td><td><a href="check.php">Check</a>, under "In plain words"</td></tr>
-        <tr><td>See the tips on the wiki itself</td><td>The <a href="https://github.com/MadMaxWP/ruleforge#on-the-wiki">script</a>, it shows them on Special:AbuseFilter</td></tr>
+        <tr><td>See the tips on the wiki itself</td><td>The <a href="https://github.com/MadMaxWP/ruleforge#script">script</a>, it shows them on Special:AbuseFilter</td></tr>
         <tr><td>Find out why a filter doesn't work</td><td><a href="check.php">Check</a> for mistakes, then <a href="test.php">Test</a> with an edit it should catch</td></tr>
         <tr><td>Find old or broken filters on a wiki</td><td><a href="scan.php">Scan</a></td></tr>
         <tr><td>Match many spellings of a word</td><td><a href="regex.php">Patterns</a></td></tr>

@@ -39,13 +39,15 @@ Send `action` to `/api.php` with `rules`, or with `wiki` and `id`. Use POST for 
 
 `regex` takes `pattern` and `text`, and returns what the pattern means and what it matches.
 
-## On the wiki
+## Script
 
-`gadget/ruleforge.js` adds a button with the tips next to the syntax check on Special:AbuseFilter. Copy it to a page like `User:Example/ruleforge.js` on Meta and add this to your `global.js`:
+Shows the tips on Special:AbuseFilter, next to the syntax check. Add this to your [global.js](https://meta.wikimedia.org/wiki/Special:MyPage/global.js):
 
-    mw.loader.load( 'https://meta.wikimedia.org/w/index.php?title=User:Example/ruleforge.js&action=raw&ctype=text/javascript' );
+    mw.loader.load( 'https://meta.wikimedia.org/w/index.php?title=User:Max/ruleforge.js&action=raw&ctype=text/javascript' );
 
-For a public filter it sends only the wiki and the number. Rules that you changed or that are not saved yet are sent when you press the button. For private and protected filters nothing is sent.
+It sends the filter number. New or changed rules are sent when you press the button. Nothing is sent for private and protected filters.
+
+The code is in `gadget/ruleforge.js`.
 
 ## Contributing
 
