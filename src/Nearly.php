@@ -92,7 +92,8 @@ class Nearly
         foreach ([[$left, $right], [$right, $left]] as [$text, $number]) {
             $type = $this->filter->type($text);
             if (($type === 'array' || $type === 'string' && self::name($text) !== 'timestamp') && $text->isVar() && $number->isNumber() && $number->value() > 0) {
-                $length = 'length(' . $this->text($text) . ')';
+                // the length of a list is its number of lines
+                $length = $type === 'array' ? 'length(string(' . $this->text($text) . '))' : 'length(' . $this->text($text) . ')';
                 $this->add('warning', 'warning-text-number', [$this->text($text), $length], $node, [[$text->start, $text->end, $length]]);
             }
         }
