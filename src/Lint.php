@@ -706,7 +706,8 @@ class Lint
             return;
         }
         $reader = new Regex();
-        if ($reader->slow($reader->parse($regex))) {
+        $parts = $reader->parse($regex);
+        if ($reader->slow($parts) || $reader->crowded($parts)) {
             $this->add('warning', 'warning-regex-slow', [], ...$place);
         }
         $dot = '/(?<![\\\\\]*+?)])\.(?:com|org|net|info|ru|cn|io|co|xyz|in|top|site)\b/';

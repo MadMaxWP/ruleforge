@@ -103,12 +103,14 @@ class Regex
     {
         $items = [];
         while (($char = $this->char()) !== '' && $char !== '|' && $char !== ')') {
+            $from = $this->i;
             $item = $this->item();
             if (!$item) {
                 continue;
             }
             $item += ['min' => 1, 'max' => 1, 'lazy' => false];
             $this->repeat($item);
+            $item += ['from' => $from, 'to' => $this->i];
             // put plain letters together so the explanation reads as words
             $last = count($items) - 1;
             if ($item['type'] === 'text' && $item['min'] === 1 && $item['max'] === 1 && $last >= 0
@@ -317,6 +319,43 @@ class Regex
         return false;
     }
 
+    /** a repeated group that can take the same text in many ways, like (\w|\d)+. tried on short texts, because it can't always be seen */
+    public function crowded(array $part, bool $last = true): bool
+    {
+        $last = $last || $part['type'] === 'look';
+        foreach ($part['type'] === 'atomic' ? [] : $part['items'] ?? [] as $i => $item) {
+            $end = $last && ($part['type'] !== 'all' || !array_filter(array_slice($part['items'], $i + 1), static fn ($next) => ($next['min'] ?? 1) > 0));
+            $many = isset($item['items'], $item['from']) && empty($item['possessive']) && (($item['max'] ?? 1) === -1 || ($item['max'] ?? 1) > 4);
+            if ($many && !$end && $this->jammed($item) || $this->crowded($item, $end)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function jammed(array $part): bool
+    {
+        $source = implode('', array_slice($this->chars, $part['from'], $part['to'] - $part['from']));
+        // a part that points to another group doesn't work alone
+        if (preg_match('/\\\\(?:[1-9gk])|\(\?(?:R|&|P[>=]|[+-]?\d|\()/', $source)) {
+            return false;
+        }
+        $flags = preg_match('/^\(\?[a-z]+\)/', implode('', $this->chars), $m) ? $m[0] : '';
+        $signs = array_slice(array_unique([...array_intersect(['a', '1', ' '], $pool = $this->pool($part)), ...$pool]), 0, 12);
+        $texts = [...$signs, ...array_map(static fn ($sign) => ($signs[0] ?? '') . $sign, array_slice($signs, 1)), (string)(new self())->example($flags . $source)];
+        foreach ($texts as $text) {
+            if ($text === '' || mb_strlen($text) > 30) {
+                continue;
+            }
+            $text = str_repeat($text, (int)ceil(30 / mb_strlen($text)));
+            $matched = @preg_match(self::delimit("(*NO_JIT)(*LIMIT_MATCH=100000)$flags\\A(?:$source)(?!)"), $text);
+            if ($matched === false && preg_last_error() === PREG_BACKTRACK_LIMIT_ERROR) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** something else in the row has to match, and it can't be confused with the repeat */
     private function apart(array $items, int $repeat, ?array $item): bool
     {
@@ -344,8 +383,7 @@ class Regex
             return in_array($part['type'], ['look', 'place', 'flags'], true) ? [] : array_merge([], ...array_map($this->pool(...), $part['items'] ?? []));
         }
         $class = $part['type'] === 'set' ? $this->setSource($part) : $this->source($part);
-        // no pattern has this delimiter in it
-        preg_match_all("\x01$class\x01u", self::POOL, $m);
+        preg_match_all(self::delimit($class), self::POOL, $m);
         return $m[0] ?? [];
     }
 
