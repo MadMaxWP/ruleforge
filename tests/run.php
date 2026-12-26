@@ -352,6 +352,37 @@ same([[[false, 'a '], [true, '< 1']], [[false, 'a '], [true, '>= 2']]], Diff::wo
 same([[null, 0, false], [0, 1, true]], Diff::pairs(['user_age == 0 &'], ['action == "edit" &', 'user_age == 5 &']), 'like lines next to each other');
 same([[0, 0, true], [1, null, false]], Diff::pairs(['a b c', 'x'], ['a b d']), 'a removed line');
 same([[0, null, false]], Diff::pairs(['a'], []), 'only removed');
+// every tip, alone and in the shapes real filters have
+$shapes = [
+    'and' => static fn ($code) => "page_id == 77 &\n($code)",
+    'or not' => static fn ($code) => "page_id == 77 | !($code)",
+    'brackets' => static fn ($code) => "(($code))",
+    'if' => static fn ($code) => "(if page_id == 77 then ($code) else false end)",
+    'sign' => static fn ($code) => "page_id == 77 ? ($code) : false",
+    'notes' => static fn ($code) => "/* \"a */ ( /* & */ $code\n/* ) */ )",
+    'own name' => static fn ($code) => "z1 := ($code);\nz1 & page_id == 77",
+    'deep' => static fn ($code) => "action == \"edit\" & (page_id == 77 | (user_mobile & ($code)))",
+    'later line' => static fn ($code) => "z1 := page_id;\n/* é 😀 */\nz1 == 77 & ($code)",
+];
+// what comes before changes these, so they are only tried alone
+$alone = ['warning-no-action', 'warning-logged-out', 'hint-heavy-first', 'warning-wrong-action', 'warning-no-value', 'hint-both-zero', 'warning-mixed-logic', 'hint-repeated'];
+foreach (require __DIR__ . '/tips.php' as $key => $rules) {
+    foreach ([true, false] as $side => $expected) {
+        foreach ($rules[$side] as $code) {
+            $tries = ['alone' => $code];
+            if (empty($rules[2]) && !in_array($key, $alone, true) && !str_contains($code, ';')) {
+                $tries += array_map(static fn ($shape) => $shape($code), $shapes);
+                $tries['capitals'] = preg_replace_callback('/"(?:\\\\.|[^"\\\\])*"|\b(?!z1)[a-z]+(?:_[a-z]+)+\b(?!\s*\()/', static fn ($m) => $m[0][0] === '"' ? $m[0] : strtoupper($m[0]), $code);
+                if (!str_contains($code, "'") && !str_contains($code, '\\')) {
+                    $tries['quotes'] = str_replace('"', "'", $code);
+                }
+            }
+            foreach ($tries as $shape => $try) {
+                same($expected, in_array($key, array_column(Lint::check($try), 'key'), true), "$key $shape: $try");
+            }
+        }
+    }
+}
 // a tip about a pattern in a variable is where the pattern is written
 $marked = static fn ($code, $key) => array_values(array_map(static fn ($problem) => [$problem['line'], mb_substr(explode("\n", $code)[$problem['line'] - 1], $problem['column'] - 1, $problem['length'])], array_filter(Lint::check($code), static fn ($problem) => $problem['key'] === $key)));
 same([[2, '.com']], $marked("/* links */\nsites := \"a|b.com\";\nadded_lines rlike sites", 'hint-regex-dot'), 'dot in a variable');

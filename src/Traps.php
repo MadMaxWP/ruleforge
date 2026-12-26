@@ -10,6 +10,8 @@ class Traps
         'MediaWiki' => 8, 'Template' => 10, 'Template talk' => 11, 'Help' => 12, 'Category' => 14, 'Draft' => 118, 'Module' => 828, 'Portal' => 100,
     ];
 
+    private const VALUES = ['user_type' => ['named', 'temp', 'ip', 'external', 'unknown'], 'action' => Catalog::ACTIONS];
+
     /** @var array[] [level, key, params, node, edits, safe] */
     private array $found = [];
 
@@ -31,11 +33,20 @@ class Traps
             $traps->pattern($node);
             $traps->useless($node);
             $traps->mixed($node);
+            $traps->always($node);
+            $traps->position($node);
+            $traps->fixed($node);
         }
         foreach ($filter->chains() as $node) {
             $traps->lonely($node);
             $traps->opposite($node);
             $traps->range($node);
+            $traps->numbers($node);
+            $traps->both($node);
+        }
+        $condition = $filter->condition();
+        if ($condition && $condition->type !== 'logic') {
+            $traps->alwaysTrue($condition);
         }
         return $traps->found;
     }
@@ -113,7 +124,8 @@ class Traps
         $many = ['contains_any', 'contains_all', 'equals_to_any', 'ccnorm_contains_any', 'ccnorm_contains_all', 'ip_in_ranges'];
         if ($node->type === 'call' && in_array($node->op, $many, true)) {
             foreach (array_slice($node->children, 1) as $child) {
-                if ($child->type === 'array' && $child->children) {
+                // equals_to_any(user_groups, ["*"]) compares lists
+                if ($child->type === 'array' && $child->children && ($node->op !== 'equals_to_any' || $this->filter->type($node->children[0]) !== 'array')) {
                     $items = implode(', ', array_map($this->text(...), $child->children));
                     $this->add('warning', 'warning-list-in-call', [$node->op], $child, [[$child->start, $child->end, $items]]);
                 }
@@ -179,7 +191,7 @@ class Traps
         }
         // the extension puts one backslash too many before these, so they are never found. inside [ ] they work
         if ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString()
-            && preg_match('/[\\\\^$(){}=!<>|:#]/', preg_replace('/\[[^\]]*\]/', '', $right->value()), $m)
+            && preg_match('/[\\\\^$(){}=!<>:#|]/', preg_replace('/\[[^\]]*\]/', '', $right->value()), $m)
         ) {
             // \* was meant as a real star
             $regex = preg_replace_callback('/\[!?[^\]]*\]|\\\\.|./us', static fn ($m) => match (true) {
@@ -189,6 +201,10 @@ class Traps
                 default => preg_replace('/\\\\(?=[:=!<>#-])/', '', preg_quote(substr($m[0], strlen($m[0]) > 1 && $m[0][0] === '\\' ? 1 : 0))),
             }, $right->value());
             $regex = preg_replace(['/^\^\.\*/', '/\.\*\$$/'], '', "^$regex$");
+            if (str_contains(preg_replace('/\[[^\]]*\]/', '', $right->value()), '|')) {
+                $this->add('warning', 'warning-like-pipe', [$node->op], $right);
+                return;
+            }
             $this->add('warning', 'warning-like-signs', [$node->op, $m[0]], $right, $regex === '' ? null : [[$node->innerStart, $node->innerEnd, $this->text($left) . ' rlike ' . Tokenizer::quoteRegex($regex)]]);
         } elseif ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString()
             && $left->isVar() && $this->filter->type($left) === 'string' && !preg_match('/[*?\[\]\\\\]/', $right->value())
@@ -233,24 +249,173 @@ class Traps
 
     private function title(Node $node): void
     {
-        $find = $node->type === 'keyword' || $node->type === 'compare' || $node->type === 'call' && in_array($node->op, ['contains_any', 'equals_to_any'], true);
-        $text = $node->children[0] ?? null;
-        $name = $text?->isVar() ? Catalog::deprecated()[$text->name()] ?? $text->name() : '';
-        if (!$find || !str_ends_with($name, '_title') && !str_ends_with($name, '_prefixedtitle')) {
+        $same = in_array($node->op, ['=', '==', '===', '!=', '!==', 'equals_to_any'], true);
+        $like = in_array($node->op, ['like', 'matches'], true);
+        $regex = in_array($node->op, ['rlike', 'irlike', 'regex'], true);
+        $part = in_array($node->op, ['contains', 'in', 'contains_any'], true);
+        if (!in_array($node->type, ['compare', 'keyword', 'call'], true) || !$same && !$like && !$regex && !$part) {
             return;
         }
-        $regex = in_array($node->op, ['rlike', 'irlike', 'regex'], true);
-        foreach (array_slice($node->children, 1) as $word) {
+        $words = $node->children;
+        $text = $node->op === 'in' ? array_pop($words) : array_shift($words);
+        $name = $text?->isVar() ? Catalog::deprecated()[$text->name()] ?? $text->name() : '';
+        if (!str_ends_with($name, '_title') && !str_ends_with($name, '_prefixedtitle')) {
+            return;
+        }
+        foreach ($words as $word) {
             if (!$word->isString()) {
                 continue;
             }
             $value = $word->value();
-            if (str_ends_with($name, '_title') && preg_match('/^' . ($regex ? '\^' : '') . '(' . implode('|', array_keys(self::NAMESPACES)) . '):/', $value, $m) && !$this->elsewhere(self::NAMESPACES[$m[1]])) {
+            if (str_ends_with($name, '_title') && preg_match('/^' . ($regex ? '(\^?)' : '()') . '(' . implode('|', array_keys(self::NAMESPACES)) . '):/', $value, $m) && !$this->elsewhere(self::NAMESPACES[$m[2]])) {
                 $full = str_replace('_title', '_prefixedtitle', $name);
-                $this->add('warning', 'warning-title-namespace', [$name, $full], $text, [[$text->start, $text->end, $full]]);
+                // a page like Project:Deletion/User:A has it in the middle
+                $start = $same || $like || $m[1] !== '';
+                $this->add($start ? 'warning' : 'hint', $start ? 'warning-title-namespace' : 'hint-title-namespace', [$name, $full], $text, [[$text->start, $text->end, $full]]);
             }
             if (!$regex && preg_match('/[\p{L}\p{N})]_[\p{L}\p{N}(]/u', $value)) {
                 $this->add('warning', 'warning-underscore', [], $word, [[$word->start, $word->end, Tokenizer::quote(str_replace('_', ' ', $value))]]);
+            }
+        }
+    }
+
+    /** the parts of a filter that are only asked if they are true */
+    private function always(Node $node): void
+    {
+        $asked = match ($node->type) {
+            'logic' => $node->children,
+            'not', 'if' => [$node->children[0]],
+            default => [],
+        };
+        foreach ($asked as $part) {
+            $this->alwaysTrue($part);
+        }
+    }
+
+    /** get_matches() and strpos() alone are true even when nothing was found */
+    private function alwaysTrue(Node $part): void
+    {
+        $call = $this->filter->origin($part);
+        if ($call->type !== 'call') {
+            return;
+        }
+        if ($call->op === 'get_matches' && count($call->children) === 2) {
+            [$regex, $text] = $call->children;
+            $this->add('warning', 'warning-matches-alone', [], $part, $part === $call ? [[$part->innerStart, $part->innerEnd, '(' . $this->text($text) . ' rlike ' . $this->text($regex) . ')']] : null);
+        } elseif ($call->op === 'strpos') {
+            $this->add('warning', 'warning-strpos-alone', [], $part, [[$part->innerStart, $part->innerEnd, '(' . $this->text($part) . ' >= 0)']]);
+        }
+    }
+
+    /** strpos() is 0 for a word at the very start */
+    private function position(Node $node): void
+    {
+        [$left, $right] = $node->children + [null, null];
+        if ($node->type === 'compare' && $left->type === 'call' && $left->op === 'strpos' && count($left->children) === 2 && $right->isNumber()
+            // " (" is never at the start of a title
+            && !preg_match('/^\s/', (string)$left->children[1]->value())
+            && ($node->op === '>' && $right->value() === 0 || $node->op === '>=' && $right->value() === 1)
+        ) {
+            $this->add('hint', 'hint-strpos-start', [$node->op . ' ' . $this->text($right)], $node, [[$node->innerStart, $node->innerEnd, $this->text($left) . ' >= 0']]);
+        }
+    }
+
+    /** a check that gives the same for all kinds of users or all actions */
+    private function fixed(Node $node): void
+    {
+        if (!in_array($node->type, ['compare', 'keyword', 'call'], true) || $this->filter->type($node) !== 'bool') {
+            return;
+        }
+        $names = [];
+        foreach ($node->walk() as $part) {
+            if ($part->isVar()) {
+                $names[$part->name()] = true;
+            } elseif (in_array($part->type, ['assign', 'assignindex', 'append', 'statements'], true)) {
+                return;
+            }
+        }
+        $name = array_key_first($names);
+        $values = self::VALUES[$name] ?? null;
+        // a wrong name of an action has its own tip
+        if (count($names) !== 1 || !$values || isset($this->filter->assigned[$name]) || $name === 'action' && ($node->type === 'compare' || preg_match('/topic|post|header|reply/', $this->text($node)))) {
+            return;
+        }
+        $answers = [];
+        foreach ($values as $value) {
+            try {
+                $answers[] = (new Evaluator([$name => $value], 0.2))->matches($node);
+            } catch (SyntaxError) {
+                return;
+            }
+        }
+        if (count(array_unique($answers)) === 1) {
+            $this->add('warning', $answers[0] ? 'warning-every-value' : 'warning-no-value', [$name, implode(', ', $values)], $node);
+        }
+    }
+
+    /** a check and its opposite, "a" in summary & !("a" in summary) */
+    private function both(Node $node): void
+    {
+        $seen = [];
+        foreach ($node->chain() as $part) {
+            $check = $part;
+            for ($yes = true; $check->type === 'not'; $yes = !$yes) {
+                $check = $check->children[0];
+            }
+            $shape = $check->shape();
+            if ($check->type === 'compare' && in_array($check->op, ['!=', '!=='], true)) {
+                $yes = !$yes;
+                $shape = str_replace(['compare!==', 'compare!='], ['compare===', 'compare=='], $shape);
+            }
+            // a tip about numbers or values says the same
+            if (isset($seen[$shape][!$yes]) && !array_filter($this->found, static fn ($tip) => in_array($tip[1], ['warning-no-number', 'warning-any-number', 'warning-no-value', 'warning-every-value'], true) && $tip[3]->start >= $node->start && $tip[3]->end <= $node->end)) {
+                $this->add('warning', $node->op === '&' ? 'warning-both-and' : 'warning-both-or', [$this->text($check)], $part);
+                return;
+            }
+            $seen[$shape][$yes] = true;
+        }
+    }
+
+    /** page_namespace == 0 & equals_to_any(page_namespace, 1, 2) */
+    private function numbers(Node $node): void
+    {
+        $parts = $about = [];
+        foreach ($node->chain() as $part) {
+            $names = $numbers = [];
+            foreach ($part->walk() as $piece) {
+                if ($piece->isVar()) {
+                    $names[$piece->name()] = true;
+                } elseif ($piece->isLiteral()) {
+                    $numbers[] = $piece->value();
+                } elseif (!in_array($piece->type, ['compare', 'logic', 'not', 'keyword'], true) && $piece->op !== 'equals_to_any') {
+                    continue 2;
+                }
+            }
+            $name = array_key_first($names);
+            $fits = isset(self::VALUES[$name]) ? $numbers === array_filter($numbers, is_string(...))
+                : $part->type !== 'keyword' && (Catalog::variable($name ?? '')['type'] ?? '') === 'int' && $numbers === array_filter($numbers, is_int(...));
+            if (count($names) === 1 && $fits && $this->filter->type($part) === 'bool' && !isset($this->filter->assigned[$name])) {
+                $parts[$name][] = $part;
+                $about[$name] = [...$about[$name] ?? [], ...$numbers];
+            }
+        }
+        foreach ($parts as $name => $checks) {
+            if (count($checks) < 2 || array_filter($this->found, static fn ($tip) => in_array($tip[1], ['warning-no-number', 'warning-any-number', 'warning-never-both', 'warning-always-one', 'warning-no-value', 'warning-every-value'], true) && $tip[2][0] === $name)) {
+                continue;
+            }
+            $values = self::VALUES[$name] ?? [null, 0];
+            foreach (isset(self::VALUES[$name]) ? [] : $about[$name] as $number) {
+                array_push($values, $number - 1, $number, $number + 1);
+            }
+            $answers = [];
+            foreach (array_unique($values, SORT_REGULAR) as $value) {
+                $each = array_map(static fn ($check) => (new Evaluator([$name => $value], 0.2))->matches($check), $checks);
+                $answers[] = $node->op === '&' ? !in_array(false, $each, true) : in_array(true, $each, true);
+            }
+            if (count(array_unique($answers)) === 1 && $answers[0] === ($node->op === '|')) {
+                $params = isset(self::VALUES[$name]) ? [$name, implode(', ', self::VALUES[$name])] : [$name];
+                $key = $node->op === '&' ? ['warning-no-number', 'warning-no-value'] : ['warning-any-number', 'warning-every-value'];
+                $this->add('warning', $key[count($params) - 1], $params, end($checks));
             }
         }
     }
@@ -299,6 +464,11 @@ class Traps
             [$text, $word] = $node->op === 'in' ? [$right, $left] : [$left, $right];
             if (in_array($node->op, ['in', 'contains'], true) && $this->lines($word) && $text->isVar() && ($text->name() === 'summary' || preg_match('/(?:title|name)$/', $text->name())) && $type($text) === 'string') {
                 $this->add('warning', 'warning-lines-in', [$this->text($word), $text->name()], $node);
+            }
+            // page_namespace contains "User"
+            $plain = in_array($node->op, ['in', 'contains'], true) ? '/^[^\d.-]+$/u' : '/^\^?[\p{L}\p{M} _]+\$?$/u';
+            if ($text->isVar() && $type($text) === 'int' && $word->isString() && preg_match($plain, $word->value())) {
+                $this->add('warning', 'warning-number-text', [$text->name(), $this->text($word)], $node);
             }
             return;
         }
@@ -398,7 +568,7 @@ class Traps
         if (preg_match('/\{(?:,\d+\}|\d+,?\d*(?![\d,}]))/', $plain, $m)) {
             $better = preg_match('/^\{,(\d+)\}$/', $m[0], $n) ? "{0,$n[1]}" : null;
             $at = $part->isString() ? strpos($this->inner($part), $m[0]) : false;
-            $better ? $this->add('hint', 'hint-regex-upto', [$m[0], $better], $part, $at === false ? null : [[$part->innerStart + $at, $part->innerStart + $at + strlen($m[0]), $better]], true)
+            $better ? $this->add('hint', 'hint-regex-upto', [$m[0], $better], $part, $at === false ? null : [[$part->innerStart + $at, $part->innerStart + $at + strlen($m[0]), $better]])
                 : $this->add('warning', 'warning-regex-braces', [$m[0]], $part);
         }
         if (preg_match('/\p{M}\\\\b|\\\\b\p{M}/u', $regex)) {
@@ -427,7 +597,7 @@ class Traps
     /** edit_diff has more than what was added */
     private function diff(Node $node, string $regex = ''): void
     {
-        if (!in_array($node->type, ['keyword', 'call'], true) || preg_match('/[+@-]|\\\\n/', $regex)) {
+        if (!in_array($node->type, ['keyword', 'call'], true) || preg_match('/[+@-]|\\\\n/', preg_replace(['/\[\^?(?:\\\\.|[^\]+@])*\]/', '/(?<=[\w)}\].])\+/'], 'x', $regex))) {
             return;
         }
         foreach ($node->children as $child) {

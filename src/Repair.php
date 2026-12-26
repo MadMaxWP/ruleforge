@@ -7,7 +7,7 @@ class Repair
 {
     private const WORDS = ['and' => '&', 'or' => '|', 'not' => '!', 'xor' => '^'];
     private const SIGNS = ['≤' => '<=', '≥' => '>=', '≠' => '!=', '−' => '-', '–' => '-', '×' => '*', '÷' => '/', '（' => '(', '）' => ')', '，' => ',', '¦' => '|', '＆' => '&'];
-    private const UNITS = ['second' => 1, 'sec' => 1, 'minute' => 60, 'min' => 60, 'hour' => 3600, 'day' => 86400, 'week' => 604800, 'month' => 2592000, 'year' => 31536000];
+    public const UNITS = ['second' => 1, 'sec' => 1, 'minute' => 60, 'min' => 60, 'hour' => 3600, 'day' => 86400, 'week' => 604800, 'month' => 2592000, 'year' => 31536000];
     private const QUOTES = ['“' => '"', '”' => '"', '„' => '"', '«' => '"', '»' => '"', '‘' => "'", '’' => "'", '`' => "'"];
     private const SPACES = ["\u{a0}", "\u{200b}", "\u{200e}", "\u{200f}", "\u{202f}", "\u{feff}", "\u{2009}", "\u{3000}"];
 
@@ -62,6 +62,14 @@ class Repair
         $slash = $token->is('op', '/') && $before?->is('op', '/') && $before->end === $pos ? $pos - 1 : $pos;
         if (substr($code, $slash, 2) === '//' && preg_match('/(?:^|\n)[ \t]*$/', substr($code, 0, $slash))) {
             return self::comment($code, $slash, 2);
+        }
+        // the same after some rules
+        if (substr($code, $slash, 2) === '//' && !in_array($previous, ['rlike', 'irlike', 'regex'], true)) {
+            return array_replace(self::comment($code, $slash, 2), [3 => false]);
+        }
+        $note = strrpos(substr($code, 0, $pos + 2), '<!--');
+        if ($note !== false && preg_match('/<!--(.*?)-->/sA', $code, $m, 0, $note) && $note + strlen($m[0]) > $pos) {
+            return [$note, $note + strlen($m[0]), '/* ' . trim(str_replace('*/', '', $m[1])) . ' */', true, ['error-comment', ['<!-- -->']]];
         }
         // rlike /spam/i
         if ($token->is('op', '/') && in_array($previous, ['rlike', 'irlike', 'regex'], true) && preg_match('~/((?:[^/\\\\\n]|\\\\.)+)/([a-z]*)~A', $code, $m, 0, $pos)) {

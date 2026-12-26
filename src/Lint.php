@@ -21,7 +21,7 @@ class Lint
         'text' => 'new_wikitext', 'content' => 'new_wikitext', 'wikitext' => 'new_wikitext', 'newtext' => 'new_wikitext', 'oldtext' => 'old_wikitext', 'added_text' => 'added_lines', 'removed_text' => 'removed_lines',
         'added' => 'added_lines', 'removed' => 'removed_lines', 'links' => 'added_links', 'ip' => 'user_unnamed_ip', 'user_ip' => 'user_unnamed_ip', 'delta' => 'edit_delta', 'size' => 'new_size', 'account_age' => 'user_age',
     ];
-    private const NORMALIZED = ['ccnorm', 'norm', 'lcase', 'ucase'];
+    private const NORMALIZED = ['ccnorm', 'norm', 'lcase', 'ucase', 'rmwhitespace', 'rmspecials'];
 
     private Filter $filter;
     private string $code;
@@ -195,6 +195,9 @@ class Lint
         if ($two === '&&' || $two === '||') {
             return 'error-double';
         }
+        if ($error->token->is('punct', '(') && preg_match('/[\w)\]"\']\s*$/', substr($this->code, 0, $error->pos))) {
+            return 'error-missing-operator';
+        }
         return match ($error->token->type) {
             'id' => in_array(strtolower($error->token->value), ['and', 'or', 'xor'], true) ? 'error-word-sign' : 'error-missing-operator',
             'string', 'int', 'float' => 'error-missing-operator',
@@ -221,7 +224,9 @@ class Lint
         if ($node->type === 'call') {
             $name = $node->op;
             $place = [$node->start, $node->token->end];
-            if (!isset(Evaluator::ARGS[$name])) {
+            if (strtolower($name) === 'not') {
+                $this->add('error', 'error-not-sign', [], ...$place, edits: [[$node->start, $node->start + 3, '!']]);
+            } elseif (!isset(Evaluator::ARGS[$name])) {
                 $close = self::FUNCTIONS[strtolower($name)] ?? Catalog::closest(strtolower($name), array_keys(Evaluator::ARGS));
                 $this->add('error', $close ? 'error-unknown-function-close' : 'error-unknown-function', [$name, $close ?? ''], ...$place, edits: $close ? [[...$place, $close]] : null);
             } else {
@@ -256,6 +261,12 @@ class Lint
                 if ($dash !== '' && Catalog::variable($dash)) {
                     $this->add('error', 'error-unknown-variable-close', [$m[0], $dash], $node->innerStart, $node->innerStart + strlen($m[0]), [[$node->innerStart, $node->innerStart + strlen($m[0]), $dash]]);
                     $known += [strtolower($m[1]) => true, strtolower($m[2]) => true];
+                    return $known;
+                }
+                // 7days
+                $unit = preg_match('/^(\d+)([a-z]+?)s?$/', $name, $m) ? Repair::UNITS[$m[2]] ?? null : null;
+                if ($unit) {
+                    $this->add('error', 'error-unit', [substr($node->token->value, strlen($m[1]))], $node->innerStart, $node->innerEnd, [[$node->innerStart, $node->innerEnd, (string)((int)$m[1] * $unit)]]);
                     return $known;
                 }
                 $quoted = $this->unquoted($node);
@@ -331,20 +342,20 @@ class Lint
     /** variables the chosen action doesn't have, and sizes checked without an action */
     private function actions(): void
     {
-        $actions = $this->filter->actions();
-        if ($actions !== null) {
-            foreach ($this->filter->nodes() as $node) {
-                if (!in_array($node->type, ['compare', 'keyword', 'call'], true)) {
-                    continue;
-                }
-                foreach ($node->children as $i => $child) {
-                    $value = $child->isVar('action') ? $node->children[1 - min($i, 1)] ?? null : null;
-                    if ($value?->isString() && $node->type === 'compare' && !in_array($value->value(), Catalog::ACTIONS, true) && !preg_match(self::BOARDS, $value->value())) {
-                        $close = Catalog::closest($value->value(), Catalog::ACTIONS);
-                        $this->add('warning', 'warning-unknown-action', [$value->value(), implode(', ', Catalog::ACTIONS)], $value->start, $value->end, $close ? [[$value->start, $value->end, "\"$close\""]] : null, false);
-                    }
+        foreach ($this->filter->nodes() as $node) {
+            if (!in_array($node->type, ['compare', 'keyword', 'call'], true)) {
+                continue;
+            }
+            foreach ($node->children as $i => $child) {
+                $value = $child->isVar('action') ? $node->children[1 - min($i, 1)] ?? null : null;
+                if ($value?->isString() && in_array($node->op, ['=', '==', '===', '!=', '!=='], true) && !in_array($value->value(), Catalog::ACTIONS, true) && !preg_match(self::BOARDS, $value->value())) {
+                    $close = Catalog::closest($value->value(), Catalog::ACTIONS);
+                    $this->add('warning', 'warning-unknown-action', [$value->value(), implode(', ', Catalog::ACTIONS)], $value->start, $value->end, $close ? [[$value->start, $value->end, "\"$close\""]] : null, false);
                 }
             }
+        }
+        $actions = $this->filter->actions();
+        if ($actions !== null) {
             // a variable alone in a row is there to show up in the log
             $shown = [];
             foreach ($this->filter->nodes() as $node) {
@@ -467,8 +478,9 @@ class Lint
                 // m := get_matches(...) and then m == "x" without the [0]
                 $from = $list->isVar() ? $this->filter->assigned[$list->name()] ?? [] : [];
                 $matches = $from && array_filter($from, static fn ($set) => $set->type !== 'assign' || $set->children[0]->type !== 'call' || $set->children[0]->op !== 'get_matches') === [];
+                $matches = $matches || $list->type === 'call' && $list->op === 'get_matches';
                 if ($matches && $this->filter->type($value) === 'string') {
-                    $this->add('warning', 'warning-matches-list', [$list->name()], $list->start, $list->end, [[$list->innerStart, $list->innerEnd, $list->source($this->code) . '[0]']], false);
+                    $this->add('warning', 'warning-matches-list', [$this->text($list)], $list->start, $list->end, [[$list->innerStart, $list->innerEnd, $list->source($this->code) . '[0]']], false);
                     return;
                 }
                 if ($this->filter->type($list) === 'array' && $list->isVar() && $value->isString()) {
@@ -497,14 +509,26 @@ class Lint
         }
     }
 
+    /** what rmwhitespace and rmspecials leave of a text */
+    private function without(string $call, string $value): string
+    {
+        return (new Evaluator(['x' => $value]))->run((new Filter("$call(x)"))->root)->string();
+    }
+
     /** ccnorm() gives capitals, so searching it for small letters finds nothing */
     private function neverSame(Node $node): void
     {
         $words = [];
         $regex = false;
-        if ($node->type === 'compare' && in_array($node->op, ['=', '==', '==='], true) || $node->type === 'keyword' && in_array($node->op, ['contains', 'in'], true)) {
+        $like = $node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true);
+        if ($node->type === 'compare' && in_array($node->op, ['=', '==', '===', '!=', '!=='], true)) {
             [$left, $right] = $node->children;
             [$text, $words] = $left->type === 'call' ? [$left, [$right]] : [$right, [$left]];
+        } elseif ($node->type === 'keyword' && in_array($node->op, ['contains', 'in'], true)) {
+            // lcase(user_name) in "Some Names" looks for the name, so only this way round
+            [$text, $words] = $node->op === 'in' ? [$node->children[1], [$node->children[0]]] : [$node->children[0], [$node->children[1]]];
+        } elseif ($like) {
+            [$text, $words] = [$node->children[0], [$node->children[1]]];
         } elseif ($node->type === 'keyword' && in_array($node->op, ['rlike', 'regex'], true)) {
             [$text, $words] = [$node->children[0], [$node->children[1]]];
             $regex = true;
@@ -521,11 +545,15 @@ class Lint
             'ccnorm' => Evaluator::ccnorm(...),
             'norm' => Evaluator::norm(...),
             'lcase' => mb_strtolower(...),
+            'rmwhitespace', 'rmspecials' => fn (string $value): string => $this->without($text->op, $value),
             'ucase' => mb_strtoupper(...),
         };
         foreach ($words as $word) {
             $value = $regex ? $this->filter->constant($word)?->string() : ($word->isString() ? $word->value() : null);
             if ($value === null) {
+                continue;
+            }
+            if ($regex && in_array($text->op, ['rmwhitespace', 'rmspecials'], true)) {
                 continue;
             }
             if ($regex) {
@@ -537,7 +565,7 @@ class Lint
                     $edit = $word->isString() && Regex::plain($value) && $change($value) !== '' ? [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]] : null;
                     $this->add('warning', $text->op === 'lcase' ? 'warning-regex-capitals' : 'warning-regex-small', [$text->op], ...$this->spot($word), edits: $edit, safe: false);
                 }
-            } elseif ($change($value) !== $value && $change($value) !== '') {
+            } elseif ($change($like ? preg_replace('/\[[^\]]*\]|[*?]/', '', $value) : $value) !== ($like ? preg_replace('/\[[^\]]*\]|[*?]/', '', $value) : $value) && $change($value) !== '') {
                 $this->add('warning', 'warning-never-same', [$this->text($word), $text->op, $change($value)], $word->start, $word->end, [[$word->innerStart, $word->innerEnd, Tokenizer::quote($change($value))]], false);
             }
         }
@@ -578,7 +606,7 @@ class Lint
         if (in_array($node->op, ['length', 'strlen'], true) && $list?->isVar() && str_contains($list->name(), '_lines') && $this->bigNumberNear($node)) {
             $this->add('warning', 'warning-length-lines', [$list->name()], $node->start, $node->end, [[$list->innerStart, $list->innerEnd, 'string(' . $list->name() . ')']], false);
         }
-        if (in_array($node->op, ['rcount', 'ircount'], true) && count($node->children) === 1) {
+        if (count($node->children) === 1 && (in_array($node->op, ['rcount', 'ircount'], true) || $node->op === 'count' && $this->filter->type($list) === 'string')) {
             $this->add('warning', 'warning-count-one', [$node->op], $node->start, $node->end);
         }
         if (in_array($node->op, ['ip_in_range', 'ip_in_ranges'], true)) {
