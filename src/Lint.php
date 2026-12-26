@@ -78,7 +78,7 @@ class Lint
                 'hint-regex-upto', 'warning-regex-braces' => $lint->spot($node, '/(?<!\\\\)' . preg_quote($params[0], '/') . '(?![\d,}])/'),
                 'warning-edge-inside', 'warning-edge-sign' => $lint->spot($node, '/' . preg_quote($params[0], '/') . '(?:\\\\b)?/u'),
                 'warning-anchor-inside' => $lint->spot($node, '/(?<=[\p{L}\p{N}])\^|(?<=\\\\[^\w\s])\^|(?<!\\\\)\$(?=[\p{L}\p{N}]|\\\\[^\w\s])/u'),
-                'hint-regex-set-or', 'warning-regex-set-word', 'warning-regex-http' => $lint->spot($node, '/' . preg_quote($params[0], '/') . '/'),
+                'hint-regex-set-or', 'hint-regex-set-text', 'warning-regex-set-word', 'warning-regex-http' => $lint->spot($node, '/' . preg_quote($params[0], '/') . '/'),
                 'warning-regex-set-open' => $lint->spot($node, '/(?<![\\\\\]])\](?:[*+?]|\{\d)/'),
                 'hint-lines' => $lint->spot($node, '/(?<![^|("\'])\^|\$(?![^|)"\'])/'),
                 default => [$node->start, $node->end],

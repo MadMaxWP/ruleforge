@@ -250,6 +250,7 @@
 	"hint-like-plain": "`$1` without `*` only matches when the whole text is the same, like `==`.",
 	"hint-group-small": "Group names are written in small letters, check `$1`.",
 	"hint-regex-set-or": "Inside `[ ]` the `|` is an ordinary sign. Write `$2`, not `$1`.",
+	"hint-regex-set-text": "`$1` finds only one of these letters. Write `$2` to find the brackets too.",
 	"hint-other-pattern": "`$1` and `$2` are nearly the same, but not quite. Check if both should be the same.",
 	"hint-no-namespace": "There is no namespace $1 on $2.",
 	"hint-no-group": "There is no user group `$1` on $2.",

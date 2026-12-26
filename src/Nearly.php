@@ -238,6 +238,11 @@ class Nearly
                 $this->add('warning', 'warning-regex-set-word', [$set], $part);
             }
         }
+        // added [ku] description, the brackets were meant as text
+        if (preg_match('/(?<=\p{L}{3} )\[\p{Ll}{2,12}\](?= \p{L}{3})/u', $regex, $m)) {
+            $better = '\\[' . substr($m[0], 1, -1) . '\\]';
+            $this->add('hint', 'hint-regex-set-text', [$m[0], $better], $part, $edit($m[0], $better));
+        }
         // \[\[\s_]* without the [ at the start
         if (preg_match('/(?<!\\\\)\](?:[*+?]|\{\d)/', preg_replace(['/\\\\Q.*?\\\\E/s', '/\\\\./su', '/' . self::SET . '/su'], 'x', $regex)) && !preg_match('/\(\?[a-z]*x/', $regex)) {
             $this->add('warning', 'warning-regex-set-open', [], $part);
