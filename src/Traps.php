@@ -37,6 +37,7 @@ class Traps
             $traps->position($node);
             $traps->fixed($node);
             $traps->plain($node);
+            $traps->types($node);
         }
         foreach ($filter->chains() as $node) {
             $traps->lonely($node);
@@ -773,6 +774,56 @@ class Traps
                 $edit = [[$node->innerStart, $node->innerEnd, ($node->op === '&' ? '' : '!') . "equals_to_any($name, $list)"]];
             }
             $this->add('warning', $node->op === '&' ? 'warning-never-both' : 'warning-always-one', [$name], end($values), $edit);
+        }
+    }
+
+    /** a number, a text, a list or true and false used as something else */
+    private function types(Node $node): void
+    {
+        $type = fn (Node $part) => $part->type === 'atom' && !$part->isVar() ? '' : $this->filter->type($part);
+        $kids = $node->children;
+        $math = in_array($node->type, ['mul', 'pow'], true) || in_array($node->type, ['sum', 'unary'], true) && $node->op === '-';
+        foreach ($math ? $kids : [] as $part) {
+            // a timestamp is a text with only digits
+            if ($part->isVar() && $type($part) === 'string' && $part->name() !== 'timestamp') {
+                $this->add('warning', 'warning-math-text', [$this->text($part)], $part, [[$part->start, $part->end, 'length(' . $this->text($part) . ')']]);
+            }
+        }
+        if ($node->type === 'index' && $kids[0]->isVar() && in_array($type($kids[0]), ['string', 'int', 'bool'], true)) {
+            $this->add('warning', 'warning-index-text', [$this->text($kids[0]), I18n::t('type-' . $type($kids[0]))], $node);
+        }
+        if ($node->type === 'call' && in_array($node->op, ['length', 'strlen'], true) && count($kids) === 1 && $kids[0]->isVar() && $type($kids[0]) === 'int') {
+            $this->add('warning', 'warning-length-number', [$this->text($kids[0])], $node, [[$node->innerStart, $node->innerEnd, $this->text($kids[0])]]);
+        }
+        if ($node->type === 'keyword' && in_array($node->op, ['in', 'contains'], true)) {
+            [$word, $number] = $node->op === 'in' ? $kids : [$kids[1], $kids[0]];
+            if ($number->isVar() && $type($number) === 'int' && ($word->token?->type === 'int' || $word->isString() && preg_match('/^(?:0|[1-9]\d{0,17})$/D', $word->value()))) {
+                $same = $this->text($number) . ' == ' . $word->value();
+                $this->add('warning', 'warning-number-part', [$node->op, $same], $node, [[$node->innerStart, $node->innerEnd, $node->brackets ? $same : "($same)"]]);
+            }
+        }
+        if ($node->type !== 'compare') {
+            return;
+        }
+        $equal = !in_array($node->op, ['<', '>', '<=', '>='], true);
+        foreach ([[0, 1], [1, 0]] as [$a, $b]) {
+            [$one, $other] = [$kids[$a], $kids[$b]];
+            $kind = $type($one);
+            $word = $other->token?->type === 'keyword' ? $other->token->value : '';
+            if (!$equal || $one->isVar('timestamp')) {
+                if ($one->isVar() && ($kind === 'int' || $one->isVar('timestamp')) && $other->isString() && !is_numeric($other->value())) {
+                    $this->add('warning', 'warning-number-order', [$this->text($one), $this->text($other)], $other);
+                }
+            } elseif ($kind === 'bool' && ($one->type !== 'not' || $one->brackets) && ($other->isNumber() && (float)$other->value() !== 1.0 || $other->isString() && !in_array(strtolower($other->value()), ['', '1', 'true', 'false'], true))) {
+                $zero = $other->isNumber() && (float)$other->value() === 0.0 || $other->isString() && $other->value() === '0';
+                $this->add('warning', 'warning-bool-value', [$this->text($one), $this->text($other)], $node, $zero ? [[$other->start, $other->end, 'false']] : null);
+            } elseif ($one->isVar() && ($word === 'true' && in_array($kind, ['string', 'int', 'array'], true) || $word === 'false' && $kind === 'int')) {
+                $this->add('warning', 'warning-compare-true', [$this->text($one), $word], $node);
+            } elseif ($one->isVar() && in_array($kind, ['string', 'int'], true) && $other->type === 'array' && $other->children) {
+                $items = implode(', ', array_map($this->text(...), $other->children));
+                $not = in_array($node->op, ['!=', '!=='], true) ? '!' : '';
+                $this->add('warning', 'warning-text-list', [$this->text($one)], $node, [[$node->innerStart, $node->innerEnd, "{$not}equals_to_any(" . $this->text($one) . ", $items)"]]);
+            }
         }
     }
 }
