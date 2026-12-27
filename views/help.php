@@ -6,6 +6,7 @@
     <li><a href="#start">Where to start</a></li>
     <li><a href="#how">How a filter works</a></li>
     <li><a href="#checks">Writing a check</a></li>
+    <li><a href="#more">Shorter ways to write</a></li>
     <li><a href="#patterns">Patterns</a></li>
     <li><a href="#tips">Errors, warnings and tips</a></li>
     <li><a href="#conditions">Conditions</a></li>
@@ -67,6 +68,30 @@ page_namespace == 0 &amp;
     </tbody>
 </table>
 </div>
+
+<h2 id="more">Shorter ways to write</h2>
+<p>A wiki doesn't know these, but <a href="check.php">Check</a> can rewrite them. Paste the rules and press "Fix".</p>
+<div class="table-responsive">
+<table class="table table-bordered">
+    <thead><tr><th>You write</th><th>The wiki gets</th></tr></thead>
+    <tbody>
+        <tr><td><code>summary !rlike "spam"</code></td><td><code>!(summary rlike "spam")</code></td></tr>
+        <tr><td><code>return false if "sysop" in user_groups; summary contains "spam"</code></td><td><code>!("sysop" in user_groups) &amp; (summary contains "spam")</code></td></tr>
+        <tr><td><code>function low(a) := lcase(rmwhitespace(a)); low(summary) contains "spam"</code></td><td><code>lcase(rmwhitespace(summary)) contains "spam"</code></td></tr>
+        <tr><td><code>n := 0; for w in ["a", "b"] do n += count(w, summary); end; n &gt; 3</code></td><td><code>n := 0; n := n + count("a", summary); n := n + count("b", summary); n &gt; 3</code></td></tr>
+        <tr><td><code>if user_age &gt; 9 then 1 elseif user_age &gt; 5 then 2 else 3 end</code></td><td><code>if user_age &gt; 9 then 1 else (if user_age &gt; 5 then 2 else 3 end) end</code></td></tr>
+        <tr><td><code>bit_and(user_age, 1) == 1</code></td><td><code>((user_age % 2 + 2) % 2) == 1</code></td></tr>
+    </tbody>
+</table>
+</div>
+<ul>
+    <li><code>!</code> works before every word like <code>in</code> or <code>contains</code>.</li>
+    <li><code>return</code> can have any value. It only works between the lines of a filter, not in brackets.</li>
+    <li>A function has one line and can't call itself.</li>
+    <li>A list for <code>for</code> has to be written in the rules. Every round is written out, so long lists use many conditions.</li>
+    <li>There are also <code>bit_or</code>, <code>bit_xor</code>, <code>shift_left</code> and <code>shift_right</code>. The second value is a plain number.</li>
+</ul>
+<p>The wiki only keeps the rewritten rules, so save your own version somewhere.</p>
 
 <h2 id="patterns">Patterns</h2>
 <p>A pattern (regex) finds text that can be written in many ways. Use <code>rlike</code>, or <code>irlike</code> when capitals don't matter.</p>
