@@ -264,6 +264,10 @@ class Parser
         if ($this->cur->type !== 'id' || !$this->peek()->is('punct', '(')) {
             return $this->atom();
         }
+        // return (a) looks like one, and nothing with this name can be saved
+        if (Extra::isCall($this->cur->value)) {
+            throw $this->error('error-unexpected');
+        }
         $name = $this->cur;
         $this->move();
         $args = [];
