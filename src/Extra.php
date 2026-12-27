@@ -4,7 +4,7 @@ namespace Ruleforge;
 
 /**
  * Things a wiki doesn't know, written with what it knows:
- * functions, for, elseif, +=, !rlike, return and math with bits
+ * functions, for, elseif, lines after then, +=, !rlike, return and math with bits
  */
 class Extra
 {
@@ -12,13 +12,13 @@ class Extra
     private const CLOSE = [')', ']'];
     private const VALUES = ['id', 'string', 'int', 'float'];
     /** words that are not the name of a function before a bracket */
-    private const WORDS = ['and', 'or', 'xor', 'not', 'return', 'for', 'do'];
+    private const WORDS = ['and', 'or', 'xor', 'not', 'return', 'for', 'do', 'unless', ...self::ELSEIF];
     private const ELSEIF = ['elseif', 'elif', 'elsif'];
     private const BITS = ['bit_and', 'bit_or', 'bit_xor', 'shift_left', 'shift_right'];
     private const SIGNS = ['+', '-', '*', '/', '%', '**', '&', '|', '^'];
     private const LONGEST = 50_000;
     /** letters to read in all, a function that calls itself would go on forever */
-    private const WORK = 3_000_000;
+    private const WORK = 1_500_000;
 
     /** @var Token[] */
     private array $tokens;
@@ -107,7 +107,13 @@ class Extra
         if ($this->word($i - 1, 'function', 'for') && $this->starts($i - 1)) {
             return strtolower($this->tokens[$i - 1]->value);
         }
-        return $this->isChange($i - 2) ? $this->tokens[$i - 1]->value . '=' : null;
+        foreach ([$i - 2, $i - 3] as $at) {
+            if ($this->isChange($at) || $this->isStep($at)) {
+                return $this->tokens[$at + 1]->value . $this->tokens[$at + 2]->value;
+            }
+        }
+        // then x := 1 end
+        return $this->sign($i, ':=') && $this->word($i - 2, 'then', 'else') || $this->sign($i, ';') ? $this->block($i) : null;
     }
 
     private function all(): string
@@ -115,6 +121,7 @@ class Extra
         $this->functions();
         $this->loops();
         $this->chains();
+        $this->blocks();
         $this->elseif();
         $this->changes();
         for ($i = 0; $this->at($i); $i++) {
@@ -126,6 +133,7 @@ class Extra
         }
         $this->bits();
         $this->returns();
+        $this->tidy();
         return $this->code;
     }
 
@@ -168,7 +176,7 @@ class Extra
     /** a line of the filter starts here */
     private function starts(int $i): bool
     {
-        return $i === 0 || $i > 0 && ($this->sign($i - 1, ';', '(') || $this->word($i - 1, 'do'));
+        return $i === 0 || $i > 0 && ($this->sign($i - 1, ';', '(') || $this->word($i - 1, 'do', 'then', 'else'));
     }
 
     private function isValue(int $i): bool
@@ -178,7 +186,8 @@ class Extra
 
     private function isNot(int $i): bool
     {
-        return $i > 0 && ($this->sign($i, '!') || $this->word($i, 'not')) && $this->at($i + 1)?->type === 'keyword' && isset(Evaluator::KEYWORDS[$this->at($i + 1)->value]);
+        return $i > 0 && ($this->sign($i, '!') || $this->word($i, 'not')) && $this->word($i + 1, ...array_keys(Evaluator::KEYWORDS))
+            && ($this->isValue($i - 1) && !$this->word($i - 1, ...self::WORDS) || $this->sign($i - 1, ...self::CLOSE) || $this->word($i - 1, 'end'));
     }
 
     /** x += 1 */
@@ -187,13 +196,20 @@ class Extra
         return $this->starts($i) && $this->at($i)->type === 'id' && $this->sign($i + 1, ...self::SIGNS) && $this->sign($i + 2, '=') && $this->at($i + 1)->end === $this->at($i + 2)->start;
     }
 
+    /** x++ */
+    private function isStep(int $i): bool
+    {
+        return $this->starts($i) && $this->at($i)->type === 'id' && ($this->sign($i + 1, '+') && $this->sign($i + 2, '+') || $this->sign($i + 1, '-') && $this->sign($i + 2, '-'))
+            && $this->at($i + 1)->end === $this->at($i + 2)->start && ($this->at($i + 3)->type === 'end' || $this->sign($i + 3, ';', ')') || $this->word($i + 3, 'end', 'else', ...self::ELSEIF));
+    }
+
     /** "if a then", the only kind that has an end. "x if a" and "if a return" don't */
     private function opens(int $i): bool
     {
         if ($this->word($i, 'for')) {
             return $this->starts($i);
         }
-        if (!$this->word($i, 'if') || $this->isValue($i - 1) && !$this->word($i - 1, ...self::WORDS, ...self::ELSEIF) || $this->sign($i - 1, ...self::CLOSE) || $this->word($i - 1, 'end')) {
+        if (!$this->word($i, 'if') || $this->isValue($i - 1) && !$this->word($i - 1, ...self::WORDS) || $this->sign($i - 1, ...self::CLOSE) || $this->word($i - 1, 'end')) {
             return false;
         }
         for ($depth = 0, $i++; $this->at($i) && $depth >= 0; $i++) {
@@ -242,7 +258,7 @@ class Extra
     /**
      * The code from one token to before another. Without notes when it can be used more than once.
      *
-     * @param array<string, string> $names name => what comes there instead
+     * @param array<string, string> $names name => what comes there instead, already in brackets when it needs them
      */
     private function piece(int $from, int $to, array $names = [], bool $notes = false): string
     {
@@ -302,7 +318,7 @@ class Extra
         $names = [];
         for ($i = $from; $i < $to; $i++) {
             $index = $this->sign($i + 1, '[') ? $this->close($i + 1) : null;
-            if ($this->at($i)->type === 'id' && ($this->sign($i + 1, ':=') || $index && $this->sign($index + 1, ':=') || $this->isChange($i))) {
+            if ($this->at($i)->type === 'id' && ($this->sign($i + 1, ':=') || $index && $this->sign($index + 1, ':=') || $this->isChange($i) || $this->isStep($i))) {
                 $names[] = strtolower($this->at($i)->value);
             } elseif ($this->word($i, 'set', 'set_var') && $this->sign($i + 1, '(')) {
                 $names[] = strtolower((string)$this->at($i + 2)->value);
@@ -330,7 +346,7 @@ class Extra
                 $names[] = $to - $from === 1 && $this->at($from)->type === 'id' ? strtolower($this->at($from)->value) : throw $bad;
             }
             $end = $this->next($close + 2, ';') ?? throw $bad;
-            if ($end === $close + 2 || !$names || $names !== array_unique($names) || $this->assigned($close + 2, $end)) {
+            if ($end === $close + 2 || $names !== array_unique($names) || $this->assigned($close + 2, $end)) {
                 throw $bad;
             }
             for ($at = $close + 2; $at < $end; $at++) {
@@ -385,12 +401,16 @@ class Extra
             $bad = new SyntaxError('error-extra-loop', 0);
             $name = strtolower($this->at($i + 1)->value);
             $do = $this->word($i + 2, 'in') ? $this->next($i + 3, 'do') : null;
+            if ($do !== null && $this->range($i + 3, $do)) {
+                $i--;
+                continue;
+            }
             $end = $do === null ? null : $this->next($do + 1, 'end');
             if ($end === null) {
                 throw $bad;
             }
             $open = $i + 3;
-            if (!$this->sign($open, '[')) {
+            if (!$this->sign($open, ...self::OPEN)) {
                 $open = $do === $open + 1 ? $this->list($open, $i) : null;
             } elseif ($this->close($open) !== $do - 1) {
                 $open = null;
@@ -431,6 +451,20 @@ class Extra
         }
     }
 
+    /** 1..3 is [1, 2, 3] */
+    private function range(int $from, int $to): bool
+    {
+        $text = $to > $from ? $this->piece($from, $to) : '';
+        if (!preg_match('/^(-?\d{1,9})\s*\.\.\s*(-?\d{1,9})\s*$/D', $text, $m) || $m[1] > $m[2]) {
+            return false;
+        }
+        if ($m[2] - $m[1] > 1000) {
+            throw new SyntaxError('error-extra-long', 0);
+        }
+        $this->swap($this->at($from)->start, $this->at($to - 1)->end, '[' . implode(', ', range((int)$m[1], (int)$m[2])) . ']');
+        return true;
+    }
+
     /** where the list is that a variable got before this, when it's only set once and has nothing but values in it */
     private function list(int $name, int $before): ?int
     {
@@ -458,21 +492,29 @@ class Extra
     {
         for ($i = 0, $depth = 0; $this->at($i); $i++) {
             $depth += $this->depth($i);
-            if ($depth || !$this->word($i, 'if') || !$this->starts($i) || !$this->opens($i)) {
+            if ($depth || !$this->word($i, 'if') || $i && !$this->sign($i - 1, ';') || !$this->opens($i)) {
                 continue;
             }
-            $then = $this->next($i + 1, 'then');
-            if (!$this->word($then + 1, 'return')) {
+            $then = $this->next($i + 1, 'then') ?? throw new SyntaxError('error-extra-other', 0);
+            if ($this->next($then + 1, 'return', 'else', 'end', ...self::ELSEIF) !== $this->next($then + 1, 'return')) {
                 continue;
             }
             $lines = [];
             $check = $this->whole($i + 1, $then, true);
             for ($at = $then; !$this->word($at, 'end'); $at = $next) {
                 $next = $this->next($at + 1, 'else', 'end', ...self::ELSEIF);
-                if ($next === null || !$this->word($at + 1, 'return') || $next === $at + 2) {
+                $return = $this->next($at + 1, 'return', 'else', 'end', ...self::ELSEIF);
+                // the end can have a ; before it
+                $last = $next !== null && $this->sign($next - 1, ';') ? $next - 1 : $next;
+                if ($next === null || $return >= $last - 1 || $return > $at + 1 && !$this->sign($return - 1, ';') || $this->next($return + 1, ';', 'return', 'else', 'end', ...self::ELSEIF) !== $last) {
                     throw new SyntaxError('error-extra-return', 0);
                 }
-                $lines[] = 'return ' . $this->whole($at + 2, $next, true) . ($check === null ? '' : " if $check");
+                if ($this->postfix($return + 1, $last) !== null) {
+                    throw new SyntaxError('error-extra-return', 0);
+                }
+                $lines[] = 'return ' . ($return > $at + 1
+                    ? '(' . $this->piece($at + 1, $return, notes: true) . ' ' . $this->piece($return + 1, $last, notes: true) . ')'
+                    : $this->whole($return + 1, $last, true)) . ($check === null ? '' : " if $check");
                 if ($check === null && !$this->word($next, 'end')) {
                     throw new SyntaxError('error-extra-return', 0);
                 }
@@ -487,6 +529,36 @@ class Extra
         }
     }
 
+    /** then x := 1; y := 2 end, a wiki wants brackets around that */
+    private function blocks(): void
+    {
+        for ($i = count($this->tokens) - 1; $i >= 0; $i--) {
+            if (!$this->word($i, 'then', 'else') || $this->at($i)->type !== 'keyword') {
+                continue;
+            }
+            $end = $this->next($i + 1, 'else', 'end', ...self::ELSEIF);
+            for ($at = $i + 1, $depth = 0, $lines = false; $end !== null && $at < $end; $at++) {
+                $lines = $lines || !$depth && ($this->sign($at, ';', ':=') || $this->isChange($at) || $this->isStep($at));
+                $depth += $this->depth($at);
+            }
+            if ($lines) {
+                $this->swap($this->at($i + 1)->start, $this->at($end - 1)->end, '(' . $this->piece($i + 1, $end, notes: true) . ')');
+            }
+        }
+    }
+
+    /** the "if" when a line inside it is what the wiki stumbled over */
+    private function block(int $i): ?string
+    {
+        for ($at = $i - 1; $at > 0; $at--) {
+            if ($this->word($at, 'then', 'else') && $this->at($at)->type === 'keyword') {
+                $end = $this->next($at + 1, 'else', 'end', ...self::ELSEIF);
+                return $end !== null && $end > $i && $this->next($at + 1, ';', ':=', 'else', 'end') !== $end ? $this->piece($at, $at + 2) . ($this->sign($i, ':=') ? ' :=' : ' ... ;') : null;
+            }
+        }
+        return null;
+    }
+
     private function elseif(): void
     {
         for ($i = 0; $this->at($i); $i++) {
@@ -495,14 +567,17 @@ class Extra
             }
             // counts from here as if it was an if of its own
             $end = $this->next($i + 1, 'end') ?? throw new SyntaxError('error-extra-other', 0);
-            $this->swap($this->at($end)->end, $this->at($end)->end, ') end');
-            $this->swap($this->at($i)->start, $this->at($i)->end, 'else (if');
+            $this->swap($this->at($end)->end, $this->at($end)->end, ' end');
+            $this->swap($this->at($i)->start, $this->at($i)->end, 'else if');
         }
     }
 
     private function changes(): void
     {
         for ($i = 0; $this->at($i); $i++) {
+            if ($this->isStep($i)) {
+                $this->swap($this->at($i)->start, $this->at($i + 2)->end, "{$this->at($i)->value} := {$this->at($i)->value} {$this->at($i + 1)->value} 1");
+            }
             if (!$this->isChange($i)) {
                 continue;
             }
@@ -534,7 +609,7 @@ class Extra
                 throw $bad;
             }
             // always from 0, also for numbers below zero
-            $rest = static fn (int $size) => $size === 1 ? '0' : "($first % $size + $size) % $size";
+            $rest = static fn (int $size) => $size === 1 ? '0' : (self::positive($first) ? "$first % $size" : "($first % $size + $size) % $size");
             $and = [];
             for ($bit = 0; $mask >> $bit && $bit < 53; $bit++) {
                 $from = $bit;
@@ -558,6 +633,13 @@ class Extra
         }
     }
 
+    /** a number that is never below zero */
+    private static function positive(string $value): bool
+    {
+        $name = strtolower($value);
+        return (Catalog::variable($name)['type'] ?? '') === 'int' && !preg_match('/delta|namespace/', $name) || preg_match('/^(?:length|strlen|count|rcount|ircount)\(/', $value);
+    }
+
     /** a !rlike b */
     private function inverted(int $i): ?array
     {
@@ -568,8 +650,8 @@ class Extra
         }
         [$start, $end] = [$this->at($first)->start, $this->at($last)->end];
         $word = $this->at($i + 1);
-        return [$start, $end, '!(' . substr($this->code, $start, $this->at($i)->start - $start) . substr($this->code, $word->start, $end - $word->start) . ')', true,
-            ['error-inverted', [substr($this->code, $this->at($i)->start, $word->end - $this->at($i)->start), $word->value]]];
+        return [$start, $end, '!(' . substr($this->code, $start, $this->at($i)->start - $start) . strtolower($word->value) . substr($this->code, $word->end, $end - $word->end) . ')', true,
+            ['error-inverted', [substr($this->code, $this->at($i)->start, $word->end - $this->at($i)->start), strtolower($word->value)]]];
     }
 
     /** first token of the value that ends here */
@@ -670,17 +752,72 @@ class Extra
             if ($check === null ? $more : !$more && $plain === 'false') {
                 throw new SyntaxError('error-extra-return', 0);
             }
-            if (!$more) {
-                return $before . ($check === null ? $value : ($plain === 'true' ? $check : "if $check then $value else false end")) . rtrim($after);
-            }
-            $rest = "(\n" . trim($after) . "\n)";
-            return $before . match ($plain) {
-                'false' => "!$check & $rest",
-                'true' => "$check | $rest",
-                default => "if $check then $value else $rest end",
+            $after = $more ? trim($after, "; \n\r\t") : 'false' . rtrim($after);
+            return $before . match (true) {
+                $check === null => self::part($value, '') . substr($after, 5),
+                // the last line says the same anyway
+                $plain === 'false' && $after === 'true' => self::negative($check),
+                $plain === 'true' && !$more => self::part($check, '') . substr($after, 5),
+                $plain === 'true' && $after === 'false' => self::part($check, ''),
+                $plain === 'false' => self::negative($check) . " &\n" . self::part($after, '&'),
+                $plain === 'true' => self::part($check, '|') . " |\n" . self::part($after, '|'),
+                !$more => 'if ' . self::part($check, 'if') . ' then ' . self::part($value, '') . ' else false end' . substr($after, 5),
+                default => 'if ' . self::part($check, 'if') . ' then ' . self::part($value, '') . " else\n" . self::part($after, '') . "\nend",
             };
         }
         return substr($this->code, $start);
+    }
+
+    /** the code as one side of & or |, after "if", or after then and else when there is no sign. In brackets only when it needs them */
+    private static function part(string $code, string $sign): string
+    {
+        try {
+            $filter = new Filter($code);
+        } catch (SyntaxError) {
+            return "(\n$code\n)";
+        }
+        $node = $filter->root;
+        $lines = in_array($node->type, ['statements', 'assign', 'assignindex', 'append'], true) || str_contains(substr($code, 0, $node->start) . substr($code, $node->end), ';');
+        if ($lines || $sign !== '' && $node->type === 'if' || in_array($sign, ['&', '|'], true) && $node->type === 'logic' && $node->op !== $sign) {
+            return $node->brackets && $node->start === 0 && $node->end === strlen($code) ? $code : ($lines || str_contains($code, "\n") ? "(\n$code\n)" : "($code)");
+        }
+        return $node->brackets && !$filter->comments ? substr($code, $node->innerStart, $node->innerEnd - $node->innerStart) : $code;
+    }
+
+    private static function negative(string $code): string
+    {
+        try {
+            $filter = new Filter($code);
+            $node = $filter->root;
+            if ($node->type === 'not' && !$filter->comments) {
+                return self::part($node->children[0]->source($code), '&');
+            }
+            $code = $node->brackets === 1 && !$filter->comments && in_array($node->type, ['atom', 'call'], true) ? substr($code, $node->innerStart, $node->innerEnd - $node->innerStart) : $code;
+        } catch (SyntaxError) {
+        }
+        return "!$code";
+    }
+
+    /** a value that stands alone between commas or brackets needs no brackets of its own */
+    private function tidy(): void
+    {
+        for ($i = 1; $this->at($i); $i++) {
+            if (!$this->sign($i, '(') || !$this->sign($i - 1, '(', ',', ':=')) {
+                continue;
+            }
+            $close = $this->close($i);
+            if ($close === null || !$this->sign($close + 1, ')', ',', ';') && $this->at($close + 1)->type !== 'end') {
+                continue;
+            }
+            for ($at = $i + 1, $depth = 0; $at < $close && ($depth || !$this->sign($at, ';', ':=')); $at++) {
+                $depth += $this->depth($at);
+            }
+            if ($at === $close) {
+                $this->swap($this->at($close)->start, $this->at($close)->end, '');
+                $this->swap($this->at($i)->start, $this->at($i)->end, '');
+                $i--;
+            }
+        }
     }
 
     /**
@@ -700,8 +837,9 @@ class Extra
             throw new SyntaxError('error-extra-return', 0);
         }
         try {
+            $check = $if === null ? null : $this->line($if + 1, $to);
             return $at === $from
-                ? [$this->line($at + 1, $if ?? $to), $if === null ? null : $this->line($if + 1, $to)]
+                ? [$this->line($at + 1, $if ?? $to), $check !== null && $this->word($if, 'unless') ? "(!$check)" : $check]
                 : [$this->line($at + 1, $to), $this->line($from + 1, $at)];
         } catch (SyntaxError) {
             throw new SyntaxError('error-extra-return', 0);
@@ -725,7 +863,7 @@ class Extra
     {
         for ($i = $from, $depth = 0; $i < $to; $i++) {
             $depth += $this->depth($i) + ($this->opens($i) ? 1 : ($this->word($i, 'end') ? -1 : 0));
-            if (!$depth && $i > $from && $this->word($i, 'if')) {
+            if (!$depth && $i > $from && ($this->word($i, 'if') || $this->word($i, 'unless') && !$this->sign($i - 1, ...self::SIGNS))) {
                 return $i;
             }
         }
