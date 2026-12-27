@@ -14,6 +14,7 @@ class Parser
     private int $i;
     private Token $cur;
     private int $depth;
+    private string $code;
     /** @var Token[] */
     public array $comments = [];
 
@@ -22,6 +23,7 @@ class Parser
         $tokenizer = new Tokenizer();
         $this->tokens = $tokenizer->tokenize($code);
         $this->comments = $tokenizer->comments;
+        $this->code = $code;
         $this->i = 0;
         $this->depth = 0;
         $this->cur = $this->tokens[0];
@@ -307,6 +309,10 @@ class Parser
             throw $this->error('error-unexpected');
         }
         $this->move();
+        if ($token->type === 'id' && strtolower($token->value) === 'return' && $this->cur->is('punct', '[') && !preg_match('/\breturn\s*:=/i', $this->code)) {
+            // return ["a"] is not a part of a variable
+            throw $this->error('error-unexpected');
+        }
         return new Node('atom', [], $token->start, $token->end, '', $token);
     }
 }
