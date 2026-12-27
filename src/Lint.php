@@ -49,7 +49,7 @@ class Lint
         } catch (SyntaxError $error) {
             $edit = Repair::edit($code, $error);
             $end = $error->token ? $error->token->end : $error->pos + 1;
-            [$key, $params] = $edit[4] ?? [$lint->syntaxKey($error), $error->params];
+            [$key, $params] = $edit[4] ?? Extra::why($code, $error->token) ?? [$lint->syntaxKey($error), $error->params];
             $lint->add('error', $key, $params, $error->pos, $end, $edit ? [array_slice($edit, 0, 3)] : null, $edit[3] ?? true);
             return $lint->sorted();
         }
