@@ -79,16 +79,17 @@ page_namespace == 0 &amp;
         <tr><td><code>return false if "sysop" in user_groups; summary contains "spam"</code></td><td><code>!("sysop" in user_groups) &amp; (summary contains "spam")</code></td></tr>
         <tr><td><code>function low(a) := lcase(rmwhitespace(a)); low(summary) contains "spam"</code></td><td><code>lcase(rmwhitespace(summary)) contains "spam"</code></td></tr>
         <tr><td><code>n := 0; for w in ["a", "b"] do n += count(w, summary); end; n &gt; 3</code></td><td><code>n := 0; n := n + count("a", summary); n := n + count("b", summary); n &gt; 3</code></td></tr>
-        <tr><td><code>if user_age &gt; 9 then 1 elseif user_age &gt; 5 then 2 else 3 end</code></td><td><code>if user_age &gt; 9 then 1 else (if user_age &gt; 5 then 2 else 3 end) end</code></td></tr>
-        <tr><td><code>bit_and(user_age, 1) == 1</code></td><td><code>((user_age % 2 + 2) % 2) == 1</code></td></tr>
+        <tr><td><code>if user_age &gt; 9 then 1 elseif user_age &gt; 5 then 2 else 3 end</code></td><td><code>if user_age &gt; 9 then 1 else if user_age &gt; 5 then 2 else 3 end end</code></td></tr>
+        <tr><td><code>n := 1; if user_mobile then n := 2; n++; end; n &gt; 1</code></td><td><code>n := 1; if user_mobile then (n := 2; n := n + 1) end; n &gt; 1</code></td></tr>
+        <tr><td><code>bit_and(user_age, 1) == 1</code></td><td><code>(user_age % 2) == 1</code></td></tr>
     </tbody>
 </table>
 </div>
 <ul>
     <li><code>!</code> works before every word like <code>in</code> or <code>contains</code>.</li>
-    <li><code>return</code> can have any value. It only works between the lines of a filter, not in brackets.</li>
+    <li><code>return</code> can have any value, and <code>unless</code> instead of <code>if</code>. It only works between the lines of a filter, not in brackets.</li>
     <li>A function has one line and can't call itself.</li>
-    <li>A list for <code>for</code> has to be written in the rules. Every round is written out, so long lists use many conditions.</li>
+    <li>A list for <code>for</code> has to be written in the rules, like <code>["a", "b"]</code> or <code>1..5</code>. Every round is written out, so long lists use many conditions.</li>
     <li>There are also <code>bit_or</code>, <code>bit_xor</code>, <code>shift_left</code> and <code>shift_right</code>. The second value is a plain number.</li>
 </ul>
 <p>The wiki only keeps the rewritten rules, so save your own version somewhere.</p>
