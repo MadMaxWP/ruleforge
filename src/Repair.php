@@ -55,6 +55,11 @@ class Repair
             return null;
         }
 
+        $extra = Extra::edit($code, $token);
+        if ($extra || Extra::why($code, $token)) {
+            return $extra;
+        }
+
         $before = self::before($code, $pos);
         $word = $token->type === 'id' ? strtolower($token->value) : '';
         $previous = $before ? strtolower((string)$before->value) : '';
