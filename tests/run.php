@@ -171,9 +171,77 @@ foreach (
         'page_id == 1 &' => 'page_id == 1',
         'contains_any(summary, "a", "b"' => 'contains_any(summary, "a", "b")',
         'if page_id == 1 then true else false' => 'if page_id == 1 then true else false end',
+        'summary !rlike "a" & "b" !in summary' => '!(summary rlike "a") & !("b" in summary)',
+        'lcase(summary) not contains "a"' => '!(lcase(summary) contains "a")',
+        '!summary !rlike "a"' => '(summary rlike "a")',
+        'length(user_groups[0] !in "a") > 1' => 'length(!(user_groups[0] in "a")) > 1',
+        'page_id in [1] !in summary' => '',
+        'return false if page_id == 1; page_id < 5' => "!(page_id == 1) & (\npage_id < 5\n)",
+        'if (page_id == 1) return false; page_id < 5' => "!(page_id == 1) & (\npage_id < 5\n)",
+        'if page_id == 1 then return true end; page_id < 5' => "(page_id == 1) | (\npage_id < 5\n)",
+        'return (page_id == 1);' => '(page_id == 1)',
+        'return page_id == 1; page_id < 5' => '',
+        "return false if page_id == 1\npage_id < 5" => '',
+        'return false if page_id == 1;' => '',
+        'x := (return false if page_id == 1; true); x' => '',
+        'return := 1; return == 1' => 'return := 1; return == 1',
+        'function low(a) := lcase(rmwhitespace(a)); low(summary + "b") contains "x"' => 'lcase(rmwhitespace((summary + "b"))) contains "x"',
+        'function both(a, b) := a contains b & b != ""; function deep(a) := both(a, "x") | both("x", a); deep(summary)' => '((summary contains "x" & "x" != "") | ("x" contains summary & summary != ""))',
+        "/* top */\nfunction low(a) := lcase(a);\n/* why */\nlow(summary)in \"a\"" => "/* top */\n/* why */\nlcase(summary)in \"a\"",
+        'function id(a) := a; (id(page_title))in summary | id(page_title)in summary' => '(page_title)in summary | page_title in summary',
+        "x := 0;\nfor a in [\"b\", \"c\"] do\n  x += count(a, summary);\nend\nx > 3" => "x := 0;\nx := x + count(\"b\", summary);\nx := x + count(\"c\", summary);\nx > 3",
+        'w := ["b", "c"]; for a in w do return true if summary contains a end; false' => "w := [\"b\", \"c\"]; (summary contains \"b\") | (\n(summary contains \"c\") | (\nfalse\n)\n)",
+        'x := 1; for a in [x, 2] do x := x + a end; x' => "x := 1; a_1 := x;\nx := x + a_1;\nx := x + 2; x",
+        'x := 1; x -= 2 + page_id; x |= user_blocked; x' => 'x := 1; x := x - (2 + page_id); x := x | user_blocked; x',
+        'x := if page_id > 5 then 1 elseif page_id > 3 then 2 elif page_id > 1 then 3 else 4 end; x' => 'x := if page_id > 5 then 1 else (if page_id > 3 then 2 else (if page_id > 1 then 3 else 4 end) end) end; x',
+        'true - 1 !in summary' => 'true - !(1 in summary)',
+        '-1 !in summary & user_blocked !in "1"' => '!(-1 in summary) & !(user_blocked in "1")',
+        'bit_and(page_id, 12) > 0' => '((page_id % 16 + 16) % 16 - (page_id % 4 + 4) % 4) > 0',
     ] as $code => $expected
 ) {
     same($expected, trim(Repair::all($code) ?? ''), "repair $code");
+}
+// early returns give the same answer as real ones
+$early = [
+    'return false if user_mobile; return true if user_blocked; user_app' => static fn ($a, $b, $c) => $a ? false : ($b ? true : $c),
+    'x := user_app; return x if user_mobile & user_blocked; if user_mobile return !x; x | user_blocked' => static fn ($a, $b, $c) => $a && $b ? $c : ($a ? !$c : $c || $b),
+    'return true if user_mobile | user_blocked; return false if !user_app; x := user_mobile; return x' => static fn ($a, $b, $c) => $a || $b,
+    'return user_blocked if user_mobile; return user_app' => static fn ($a, $b, $c) => $a ? $b : $c,
+    'return true if user_mobile; return true if user_blocked & user_app' => static fn ($a, $b, $c) => $a || $b && $c,
+    'return if user_mobile then user_blocked else user_app end if user_blocked | user_app; user_mobile' => static fn ($a, $b, $c) => $b || $c ? ($a ? $b : $c) : $a,
+];
+foreach ($early as $code => $answer) {
+    $root = (new Filter(Repair::all($code)))->root;
+    for ($i = 0; $i < 8; $i++) {
+        [$a, $b, $c] = [(bool)($i & 1), (bool)($i & 2), (bool)($i & 4)];
+        same($answer($a, $b, $c), (new Evaluator(['user_mobile' => $a, 'user_blocked' => $b, 'user_app' => $c]))->matches($root), "$code with $i");
+    }
+}
+// loops, functions and bits give what php gives
+foreach ([-2000, -7, -1, 0, 1, 5, 12, 255, 1025] as $x) {
+    foreach ([0, 1, 4, 5, 12, 255] as $y) {
+        $code = "function f(a) := bit_and(a, $y) + 1000 * bit_or(a, $y); x := 0; for i in [0, 1] do x += f(edit_delta + i); x -= bit_xor(edit_delta, $y) end; x += shift_left(edit_delta, 3); x += shift_right(edit_delta, 3); x";
+        $want = ($x << 3) + ($x >> 3);
+        foreach ([0, 1] as $i) {
+            $want += (($x + $i) & $y) + 1000 * (($x + $i) | $y) - ($x ^ $y);
+        }
+        same($want, (new Evaluator(['edit_delta' => $x]))->run((new Filter(Repair::all($code)))->root)->native(), "bits of $x and $y");
+    }
+}
+// a filter that a wiki can save stays as it is
+foreach (['for := 1; for == 1', 'function := 1; function == 1', 'elseif := 1; elseif == 1', 'do := [1]; do[0] == 1', 'return := [1]; return[0] == 1'] as $code) {
+    same($code, Repair::all($code), "names: $code");
+}
+foreach ([
+    'error-extra-return' => ['x := (return false if page_id == 1; true); x', 'return page_id == 1; page_id < 5', 'return false if page_id == 1', "return false if page_id == 1\npage_id < 5", 'if page_id == 1 then return true else x := 1 end; x'],
+    'error-extra-function' => ['function f(a) := f(a) + 1; f(1)', 'function f(a, b) := a + b; f(1)', 'function lcase(a) := a; lcase(1)', 'function f(a) := a;', 'function f(a) := b := a; f(1)', 'function f(a, a) := a; f(1, 2)'],
+    'error-extra-loop' => ['for a in user_groups do x := a end; x', 'for a in [1] do a := 2 end; 1', 'for a in [] do x := a end; 1', 'for a in [1, 2] do for a in [3] do x := a end end; x'],
+    'error-extra-bits' => ['bit_and(page_id, user_age) == 1', 'bit_or(page_id) == 1', 'shift_left(1, page_id) == 2'],
+    'error-extra-long' => ['x := 0; for a in [' . implode(', ', range(1, 200)) . '] do for b in [' . implode(', ', range(1, 200)) . '] do x += a * b end end; x'],
+] as $key => $codes) {
+    foreach ($codes as $code) {
+        same([$key, null, null], [Lint::check($code)[0]['key'], Lint::check($code)[0]['fix'], Repair::all($code)], substr("$key: $code", 0, 100));
+    }
 }
 same('length(page_title) > 5', Lint::fix('lenght(article_text) > 5')['code'], 'fix');
 
