@@ -247,6 +247,22 @@ foreach ([-2000, -7, -1, 0, 1, 5, 12, 255, 1025] as $x) {
         same($want, (new Evaluator(['edit_delta' => $x]))->run((new Filter(Repair::all($code)))->root)->native(), "bits of $x and $y");
     }
 }
+// like takes a new line at the end and == doesn't
+same('page_title == "abc"', Lint::fix('page_title like "abc"')['code'], 'like in a title');
+same('new_wikitext like "abc"', Lint::fix('new_wikitext like "abc"')['code'], 'like in a text');
+// minus keeps the type of what is after it
+foreach (['-"5" + 3' => '-53', '-"5" - 3' => -8.0, '-"5" * 2' => -10.0, '-true' => true, '-true + 0' => -1, '-false == 0' => false, '-null' => null, '-3 + 1' => -2, '-1.5 + 1' => -0.5, '-"a" + "b"' => '-0b', '-true + "a"' => '-1a', '-"5" == "-5"' => false, '-"5" == -"5"' => true, '-"5" + "" == "-5"' => true] as $code => $want) {
+    same($want, (new Evaluator([]))->run((new Filter($code))->root)->native(), $code);
+}
+foreach (['user_age == -("a")', 'equals_to_any(page_namespace, -"a", 2)'] as $code) {
+    same(true, is_array(Lint::check($code)), "$code can be checked");
+}
+// a function without its values is an error, not a crash
+foreach (['length() < 5', 'contains_any() | contains_any()', 'strpos("a") > 1', 'page_id != rcount()', 'summary == "a" & equals_to_any()', 'str_replace("a", "b") == ""'] as $code) {
+    $seen = [array_column(Lint::check($code), 'key'), Explain::run($code), Optimizer::run($code), Builder::rules(Opener::form($code)), Tester::one($code, Tester::own([]))];
+    same(true, in_array('error-few-arguments', $seen[0], true) && count($seen) === 5, "$code without values");
+}
+same(['error-unknown-function', []], [Lint::check('nothing() > 1')[0]['key'], Optimizer::run('nothing() > 1')['notes']], 'unknown function without values');
 // & and | are read from the left, so the last line needs its brackets
 foreach (['page_id | user_blocked & edit_delta', 'page_id & user_blocked | edit_delta', 'page_id ^ user_blocked & edit_delta', '(page_id | user_blocked & edit_delta)', '!page_id | user_blocked & edit_delta | page_namespace'] as $last) {
     foreach (['false', 'true'] as $value) {
