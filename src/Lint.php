@@ -510,7 +510,7 @@ class Lint
                 }
             }
         }
-        if ($strict || $node->type === 'call' && $node->op === 'equals_to_any') {
+        if ($strict || $node->type === 'call' && $node->op === 'equals_to_any' && $node->children) {
             $type = $this->filter->type($node->children[0]);
             foreach (array_slice($node->children, 1) as $other) {
                 $second = $this->filter->type($other);
