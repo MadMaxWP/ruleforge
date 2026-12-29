@@ -211,7 +211,8 @@ class Traps
         } elseif ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString()
             && $left->isVar() && $this->filter->type($left) === 'string' && !preg_match('/[*?\[\]\\\\]/', $right->value())
         ) {
-            $this->add('hint', 'hint-like-plain', [$node->op], $node, [[$node->innerStart, $node->innerEnd, $this->alone($node, $this->text($left) . ' == ' . $this->text($right))]], true);
+            // like also takes a new line at the end, == doesn't. only names and titles never have one
+            $this->add('hint', 'hint-like-plain', [$node->op], $node, [[$node->innerStart, $node->innerEnd, $this->alone($node, $this->text($left) . ' == ' . $this->text($right))]], (bool)preg_match('/^(?:action|\w+_(?:title|prefixedtitle|name|content_model))$/', $left->name()));
         } elseif ($node->type === 'keyword' && in_array($node->op, ['like', 'matches'], true) && $right->isString() && $left->isVar()
             && preg_match('/^(?:added|removed)_lines(?:_pst)?$/', $left->name()) && !preg_match('/[*?\[\]\\\\]/', $right->value())
         ) {
