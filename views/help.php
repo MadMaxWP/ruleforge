@@ -90,7 +90,7 @@ page_namespace == 0 &amp;
     <li><code>return</code> can have any value, and <code>unless</code> instead of <code>if</code>. It only works between the lines of a filter, not in brackets.</li>
     <li>A function has one line and can't call itself.</li>
     <li>A list for <code>for</code> has to be written in the rules, like <code>["a", "b"]</code> or <code>1..5</code>. Every round is written out, so long lists use many conditions.</li>
-    <li>There are also <code>bit_or</code>, <code>bit_xor</code>, <code>shift_left</code> and <code>shift_right</code>. The second value is a plain number.</li>
+    <li>There are also <code>bit_or</code>, <code>bit_xor</code>, <code>shift_left</code> and <code>shift_right</code>. The second value is a plain number. The first one loses what is after the point.</li>
 </ul>
 <p>The wiki only keeps the rewritten rules, so save your own version somewhere.</p>
 
