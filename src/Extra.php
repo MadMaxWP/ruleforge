@@ -621,13 +621,15 @@ class Extra
                 }
             }
             $and = $and ? implode(' + ', $and) : '0';
+            // % drops the part after the point, but + - * and / don't
+            $whole = self::integer($first) ? $first : (str_starts_with($first, '(') ? "int$first" : "int($first)");
             $size = str_starts_with($name, 'bit_') ? 0 : 1 << $mask;
             $text = match ($name) {
                 'bit_and' => "($and)",
-                'bit_or' => "($first + $mask - ($and))",
-                'bit_xor' => "($first + $mask - 2 * ($and))",
-                'shift_left' => "($first * $size)",
-                'shift_right' => "(($first - {$rest($size)}) / $size)",
+                'bit_or' => "($whole + $mask - ($and))",
+                'bit_xor' => "($whole + $mask - 2 * ($and))",
+                'shift_left' => "($whole * $size)",
+                'shift_right' => "(($whole - {$rest($size)}) / $size)",
             };
             $this->swap($this->at($i)->start, $this->at($this->close($i + 1))->end, $text);
         }
@@ -638,6 +640,28 @@ class Extra
     {
         $name = strtolower($value);
         return (Catalog::variable($name)['type'] ?? '') === 'int' && !preg_match('/delta|namespace/', $name) || preg_match('/^(?:length|strlen|count|rcount|ircount)\(/', $value);
+    }
+
+    /** a number without a point, and never a text */
+    private static function integer(string $code): bool
+    {
+        try {
+            return self::isInteger((new Filter($code))->root);
+        } catch (SyntaxError) {
+            return false;
+        }
+    }
+
+    private static function isInteger(Node $node): bool
+    {
+        return match (true) {
+            $node->type === 'atom' => $node->token->type === 'int' || $node->isVar() && (Catalog::variable($node->name())['type'] ?? '') === 'int',
+            $node->type === 'call' => in_array(strtolower($node->op), ['int', 'length', 'strlen', 'count', 'rcount', 'ircount'], true),
+            $node->type === 'unary' => self::isInteger($node->children[0]),
+            $node->op === '%' => true,
+            in_array($node->op, ['+', '-', '*'], true) => self::isInteger($node->children[0]) && self::isInteger($node->children[1]),
+            default => false,
+        };
     }
 
     /** a !rlike b */
