@@ -102,7 +102,7 @@ class Evaluator
 
         $a = $this->run($kids[0]);
         if ($node->type === 'unary') {
-            return $node->op === '-' && $a->type !== 'undefined' ? Value::from(-$a->number()) : $a;
+            return $node->op === '-' ? $a->minus() : $a;
         }
         $b = $this->run($kids[1]);
         if (in_array($node->type, ['compare', 'keyword'], true)) {
@@ -250,6 +250,13 @@ class Evaluator
     private function call(Node $node, array $args): Value
     {
         $name = $node->op;
+        if (!isset(self::ARGS[$name])) {
+            throw new RunError('error-unknown-function', $node->start, [$name]);
+        }
+        $least = self::ARGS[$name][0];
+        if (count($args) < $least) {
+            throw new RunError('error-few-arguments', $node->start, [$name, $least, count($args)]);
+        }
         if ($name === 'set' || $name === 'set_var') {
             $this->conditions++;
             return $this->vars[strtolower($args[0]->string())] = $args[1];
