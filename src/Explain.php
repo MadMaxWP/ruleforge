@@ -232,7 +232,7 @@ class Explain
         $yes = $not ? 'no' : 'yes';
         $rest = array_slice($kids, 1);
         $many = fn (string $join) => $this->list($rest, $kids[0], $join);
-        return match ($node->op) {
+        return match ($kids ? $node->op : '') {
             'contains_any' => I18n::t("explain-any-$yes", $this->thing($kids[0]), $many('or')),
             'contains_all' => I18n::t("explain-every-$yes", $this->thing($kids[0]), $many('and')),
             'ccnorm_contains_any' => I18n::t("explain-any-$yes", I18n::t('func-ccnorm', $this->thing($kids[0])), $many('or')),
