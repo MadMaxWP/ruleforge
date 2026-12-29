@@ -212,6 +212,9 @@ foreach (
         'true - 1 !in summary' => 'true - !(1 in summary)',
         '-1 !in summary & user_blocked !in "1"' => '!(-1 in summary) & !(user_blocked in "1")',
         'bit_and(page_id, 12) > 0' => '(page_id % 16 - page_id % 4) > 0',
+        'bit_or(1.23, 0) == 1' => '(int(1.23) + 0 - (0)) == 1',
+        'bit_or(edit_delta + 1, 0) == 1' => '((edit_delta + 1) + 0 - (0)) == 1',
+        'shift_left(edit_delta / 2, 1) == 1' => '(int(edit_delta / 2) * 2) == 1',
         'bit_and(edit_delta, 1) == 1' => '((edit_delta % 2 + 2) % 2) == 1',
     ] as $code => $expected
 ) {
@@ -242,6 +245,27 @@ foreach ([-2000, -7, -1, 0, 1, 5, 12, 255, 1025] as $x) {
             $want += (($x + $i) & $y) + 1000 * (($x + $i) | $y) - ($x ^ $y);
         }
         same($want, (new Evaluator(['edit_delta' => $x]))->run((new Filter(Repair::all($code)))->root)->native(), "bits of $x and $y");
+    }
+}
+// & and | are read from the left, so the last line needs its brackets
+foreach (['page_id | user_blocked & edit_delta', 'page_id & user_blocked | edit_delta', 'page_id ^ user_blocked & edit_delta', '(page_id | user_blocked & edit_delta)', '!page_id | user_blocked & edit_delta | page_namespace'] as $last) {
+    foreach (['false', 'true'] as $value) {
+        $fixed = new Filter(Repair::all("return $value if user_age > 5; $last"));
+        for ($i = 0; $i < 32; $i++) {
+            $vars = ['user_age' => $i & 1 ? 9 : 1, 'page_id' => $i >> 1 & 1, 'user_blocked' => (bool) ($i >> 2 & 1), 'edit_delta' => $i >> 3 & 1, 'page_namespace' => $i >> 4 & 1];
+            $want = $i & 1 ? $value === 'true' : (new Evaluator($vars))->run((new Filter($last))->root)->bool();
+            same($want, (new Evaluator($vars))->run($fixed->root)->bool(), "return $value if user_age > 5; $last");
+        }
+    }
+}
+// a value with a point or a text becomes a whole number first
+$values = ['1.23' => 1, '-1.23' => -1, '1.99' => 1, '7 / 2' => 3, '"5"' => 5, '"5.7"' => 5, 'true' => 1, 'null' => 0, 'edit_delta / 4' => -2, 'edit_delta * 1.5' => -13, 'int(9.9)' => 9, 'page_title' => 12];
+foreach ($values as $value => $x) {
+    foreach ([0, 1, 4, 12, 255] as $y) {
+        foreach (["bit_and($value, $y)" => $x & $y, "bit_or($value, $y)" => $x | $y, "bit_or($y, $value)" => $x | $y, "bit_xor($value, $y)" => $x ^ $y, 'shift_left(' . $value . ', 3)' => $x << 3, 'shift_right(' . $value . ', 1)' => $x >> 1] as $code => $want) {
+            $got = (new Evaluator(['edit_delta' => -9, 'page_title' => '12']))->run((new Filter(Repair::all("v := $code; v")))->root)->native();
+            same($want, $got, $code);
+        }
     }
 }
 // a filter that a wiki can save stays as it is
