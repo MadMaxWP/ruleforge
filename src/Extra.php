@@ -802,10 +802,16 @@ class Extra
         }
         $node = $filter->root;
         $lines = in_array($node->type, ['statements', 'assign', 'assignindex', 'append'], true) || str_contains(substr($code, 0, $node->start) . substr($code, $node->end), ';');
-        if ($lines || $sign !== '' && $node->type === 'if' || in_array($sign, ['&', '|'], true) && $node->type === 'logic' && $node->op !== $sign) {
+        if ($lines || $sign !== '' && $node->type === 'if' || in_array($sign, ['&', '|'], true) && self::isMixed($node, $sign)) {
             return $node->brackets && $node->start === 0 && $node->end === strlen($code) ? $code : ($lines || str_contains($code, "\n") ? "(\n$code\n)" : "($code)");
         }
         return $node->brackets && !$filter->comments ? substr($code, $node->innerStart, $node->innerEnd - $node->innerStart) : $code;
+    }
+
+    /** a | b & c is read from the left, so every sign has to be the same */
+    private static function isMixed(Node $node, string $sign): bool
+    {
+        return $node->type === 'logic' && ($node->op !== $sign || !$node->children[0]->brackets && self::isMixed($node->children[0], $sign));
     }
 
     private static function negative(string $code): string
