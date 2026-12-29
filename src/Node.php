@@ -53,7 +53,8 @@ class Node
     public function value(): mixed
     {
         if ($this->type === 'unary') {
-            return $this->op === '-' ? -$this->children[0]->value() : $this->children[0]->value();
+            $value = $this->children[0]->value();
+            return $this->op === '-' ? -(is_string($value) ? (float)$value : $value) : $value;
         }
         return match ($this->token?->type) {
             'string', 'int', 'float' => $this->token->value,
