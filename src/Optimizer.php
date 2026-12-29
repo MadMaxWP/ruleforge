@@ -416,6 +416,9 @@ class Optimizer
     {
         $code = $this->filter->code;
         $kids = $node->children;
+        if (!$kids) {
+            return null;
+        }
         if ($node->type === 'keyword' && in_array($node->op, ['in', 'contains'], true)) {
             [$needle, $text] = $node->op === 'in' ? $kids : array_reverse($kids);
             return $needle->isString() && $needle->value() !== '' && !$text->isLiteral() ? ['contains', $text, [$needle->source($code)]] : null;
